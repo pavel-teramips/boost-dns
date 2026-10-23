@@ -48,7 +48,20 @@ int main()
     dns::encoder e;
     BOOST_TEST(!e.question("example.com", dns::rr_type::a));
     BOOST_TEST(!e.opt(1232));
-    BOOST_TEST(e.finish().has_value());
+    auto bytes = e.finish();
+    BOOST_TEST(bytes.has_value());
+    auto m = dns::message_view::parse(*bytes);
+    BOOST_TEST(m.has_value());
+    BOOST_TEST(m->response_code() == dns::rcode::noerror);
+    BOOST_TEST(m->opt().has_value());
+    for (dns::question_view qv : m->questions()) {
+        BOOST_TEST_EQ(qv.name(), "example.com");
+        BOOST_TEST_EQ(qv.to_question().name, "example.com");
+    }
+    for (dns::record r : m->additional()) {
+        BOOST_TEST_EQ(r.name(), ".");
+    }
+    BOOST_TEST(m->records(dns::section::answer).empty());
 
     return boost::report_errors();
 }

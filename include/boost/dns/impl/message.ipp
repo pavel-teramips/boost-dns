@@ -10,6 +10,9 @@
 
 #include <boost/dns/detail/wire.hpp>
 #include <boost/dns/message.hpp>
+#include <boost/dns/name.hpp>
+
+#include <boost/assert.hpp>
 
 namespace boost {
 namespace dns {
@@ -86,6 +89,161 @@ void encode_header(const header& h, std::vector<unsigned char>& out)
     const std::size_t mark = out.size();
     out.resize(mark + header_size);
     detail::write_header(out.data() + mark, h);
+}
+
+// question_view
+
+std::string question_view::name() const
+{
+    std::string out;
+    // Validated by message_view::parse; cannot fail here.
+    (void)decode_name(boost::span<const unsigned char>(data_, size_), offset_, out);
+    return out;
+}
+
+dns::question question_view::to_question() const
+{
+    dns::question q;
+    q.name = name();
+    q.type = type_;
+    q.class_ = class_v_;
+    return q;
+}
+
+// record
+
+std::string record::name() const
+{
+    std::string out;
+    (void)decode_name(boost::span<const unsigned char>(data_, size_), offset_, out);
+    return out;
+}
+
+// iterators
+
+question_view question_iterator::operator*() const noexcept
+{
+    question_view q;
+    q.data_ = data_;
+    q.size_ = size_;
+    q.offset_ = offset_;
+    const std::size_t after = *skip_name(boost::span<const unsigned char>(data_, size_), offset_);
+    q.type_ = static_cast<rr_type>(detail::read_u16(data_ + after));
+    q.class_v_ = static_cast<rr_class>(detail::read_u16(data_ + after + 2));
+    return q;
+}
+
+question_iterator& question_iterator::operator++() noexcept
+{
+    offset_ = *skip_name(boost::span<const unsigned char>(data_, size_), offset_) + 4;
+    return *this;
+}
+
+record record_iterator::operator*() const noexcept
+{
+    record r;
+    r.data_ = data_;
+    r.size_ = size_;
+    r.offset_ = offset_;
+    const std::size_t after = *skip_name(boost::span<const unsigned char>(data_, size_), offset_);
+    r.type_ = static_cast<rr_type>(detail::read_u16(data_ + after));
+    r.class_v_ = static_cast<rr_class>(detail::read_u16(data_ + after + 2));
+    r.ttl_ = detail::read_u32(data_ + after + 4);
+    r.rdlength_ = detail::read_u16(data_ + after + 8);
+    r.rdata_offset_ = after + 10;
+    return r;
+}
+
+record_iterator& record_iterator::operator++() noexcept
+{
+    const std::size_t after = *skip_name(boost::span<const unsigned char>(data_, size_), offset_);
+    offset_ = after + 10 + detail::read_u16(data_ + after + 8);
+    return *this;
+}
+
+// message_view
+
+boost::system::result<message_view>
+message_view::parse(boost::span<const unsigned char> message) noexcept
+{
+    if (message.size() < header_size) {
+        return error::malformed_reply;
+    }
+    message_view v;
+    v.data_ = message.data();
+    v.size_ = message.size(); // the full span while names are validated against it
+
+    const dns::header h = detail::read_header(message.data());
+    v.count_[0] = h.question_count;
+    v.count_[1] = h.answer_count;
+    v.count_[2] = h.authority_count;
+    v.count_[3] = h.additional_count;
+
+    std::size_t pos = header_size;
+    v.section_begin_[0] = pos;
+    for (std::size_t i = 0; i < v.count_[0]; ++i) {
+        auto after = skip_name(message, pos);
+        if (after.has_error() || *after + 4 > message.size()) {
+            return error::malformed_reply;
+        }
+        pos = *after + 4;
+    }
+
+    for (std::size_t s = 1; s <= 3; ++s) {
+        v.section_begin_[s] = pos;
+        for (std::size_t i = 0; i < v.count_[s]; ++i) {
+            const std::size_t owner = pos;
+            auto after = skip_name(message, pos);
+            if (after.has_error() || *after + 10 > message.size()) {
+                return error::malformed_reply;
+            }
+            const rr_type type = static_cast<rr_type>(detail::read_u16(message.data() + *after));
+            const std::size_t rdlength = detail::read_u16(message.data() + *after + 8);
+            if (*after + 10 + rdlength > message.size()) {
+                return error::malformed_reply;
+            }
+            if (type == rr_type::opt) {
+                // RFC 6891 section 6.1.1: at most one, owner must be the root, and
+                // it belongs in the additional section.
+                if (v.has_opt_ || s != 3 || message[owner] != 0) {
+                    return error::malformed_reply;
+                }
+                v.has_opt_ = true;
+                v.opt_offset_ = owner;
+            }
+            pos = *after + 10 + rdlength;
+        }
+    }
+    v.section_begin_[4] = pos;
+    v.size_ = pos; // trailing bytes are not part of the message
+    return v;
+}
+
+rcode message_view::response_code() const noexcept
+{
+    const unsigned base = static_cast<unsigned>(detail::read_header(data_).response_code);
+    if (!has_opt_) {
+        return static_cast<rcode>(base);
+    }
+    const std::size_t after =
+        *skip_name(boost::span<const unsigned char>(data_, size_), opt_offset_);
+    const unsigned extended = detail::read_u32(data_ + after + 4) >> 24;
+    return static_cast<rcode>((extended << 4) | base);
+}
+
+record_range message_view::records(section s) const noexcept
+{
+    BOOST_ASSERT(s != section::question);
+    const std::size_t i = static_cast<std::size_t>(s);
+    return record_range(data_, size_, section_begin_[i], section_begin_[i + 1], count_[i]);
+}
+
+std::optional<record> message_view::opt() const noexcept
+{
+    if (!has_opt_) {
+        return std::nullopt;
+    }
+    return *record_iterator(data_, size_, opt_offset_);
 }
 
 } // namespace dns
