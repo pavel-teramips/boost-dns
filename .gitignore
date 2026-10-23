@@ -12,7 +12,7 @@ leak-*
 timeout-*
 slow-unit-*
 fuzz-*.log
-/fuzz/corpus/*/
+/fuzz/corpus/*/*
 !/fuzz/corpus/*/seed-*
 
 # Editors and OS

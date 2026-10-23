@@ -1,0 +1,4 @@
+127.0.0.1	localhost localhost.localdomain
+::1	localhost ip6-localhost
+192.0.2.10 Server.Example.COM. server # build box
+fe80::1%1 linklocal
