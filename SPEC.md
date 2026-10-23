@@ -1,8 +1,8 @@
 # Boost.DNS — specification and brief
 
 Status: draft, 2026-10-23. Working name `dns`; namespace `boost::dns`; macro prefix `BOOST_DNS_`.
-Owner (named maintainer on the Boost mailing list): TBD — a person, not an agent.
-License: Boost Software License 1.0 (mandatory for Boost). Repository: TBD (GitHub, standalone; Boost superproject layout from day one).
+Owner (named maintainer on the Boost mailing list): Pavel Radzivilovsky <pavel@teramips.com>.
+License: Boost Software License 1.0 (mandatory for Boost). Repository: https://github.com/pavel-teramips/boost-dns (standalone), Boost superproject layout from day one; renamed to `boostorg/dns` if accepted.
 
 This document is the whole brief for whoever builds the library. Nothing outside it is assumed. It is independent of any other project's needs or coding conventions: **Boost's conventions apply, nobody else's.**
 

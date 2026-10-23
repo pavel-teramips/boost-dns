@@ -1,0 +1,15 @@
+{
+    "key": "dns",
+    "name": "DNS",
+    "authors": [
+        "Pavel Radzivilovsky"
+    ],
+    "maintainers": [
+        "Pavel Radzivilovsky <pavel -at- teramips.com>"
+    ],
+    "description": "Asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.",
+    "category": [
+        "IO"
+    ],
+    "cxxstd": "17"
+}

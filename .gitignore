@@ -1,0 +1,23 @@
+# Build trees
+/build*/
+/cmake-build-*/
+/bin/
+/bin.v2/
+/.cache/
+compile_commands.json
+
+# Fuzzing artifacts
+crash-*
+leak-*
+timeout-*
+slow-unit-*
+fuzz-*.log
+/fuzz/corpus/*/
+!/fuzz/corpus/*/seed-*
+
+# Editors and OS
+*.swp
+*~
+.DS_Store
+.vscode/
+.idea/
