@@ -1,0 +1,140 @@
+#
+# Copyright (c) 2026 Pavel Radzivilovsky (pavel at teramips dot com)
+#
+# Distributed under the Boost Software License, Version 1.0. (See accompanying
+# file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+#
+
+name: CI
+
+on:
+  push:
+    branches: ["main", "develop", "feature/**"]
+  pull_request:
+
+env:
+  # The headers of this Boost release are downloaded once and cached. The
+  # library needs 1.81 or later (boost::system::result).
+  BOOST_VERSION: 1.90.0
+
+jobs:
+  posix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-9 (ubuntu-22.04)
+            os: ubuntu-22.04
+            packages: g++-9
+            cxx: g++-9
+          - name: gcc-13 (ubuntu-24.04)
+            os: ubuntu-24.04
+            packages: g++-13
+            cxx: g++-13
+          - name: clang-14 (ubuntu-22.04)
+            os: ubuntu-22.04
+            packages: clang-14
+            cxx: clang++-14
+          - name: clang-18 ASan+UBSan (ubuntu-24.04)
+            os: ubuntu-24.04
+            packages: clang-18
+            cxx: clang++-18
+            flags: -fsanitize=address,undefined -fno-sanitize-recover=all
+          - name: clang-18 fuzz (ubuntu-24.04)
+            os: ubuntu-24.04
+            packages: clang-18
+            cxx: clang++-18
+            fuzz: "ON"
+          - name: apple-clang (macos-14)
+            os: macos-14
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ${{ matrix.packages }}
+
+      - name: Install packages (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Cache Boost headers
+        id: cache-boost
+        uses: actions/cache@v4
+        with:
+          path: boost-src
+          key: boost-${{ env.BOOST_VERSION }}-headers-v1
+
+      - name: Download Boost headers
+        if: steps.cache-boost.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${BOOST_VERSION}"
+          u="${v//./_}"
+          curl -sSL --retry 5 -o boost.tar.gz \
+            "https://archives.boost.io/release/${v}/source/boost_${u}.tar.gz"
+          mkdir -p boost-src
+          tar xzf boost.tar.gz -C boost-src --strip-components=1 "boost_${u}/boost"
+          rm boost.tar.gz
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER="${{ matrix.cxx }}" \
+            -DCMAKE_CXX_FLAGS="${{ matrix.flags }}" \
+            -DCMAKE_EXE_LINKER_FLAGS="${{ matrix.flags }}" \
+            -DBOOST_DNS_BOOST_INCLUDE_DIR="${GITHUB_WORKSPACE}/boost-src" \
+            -DBOOST_DNS_BUILD_FUZZERS="${{ matrix.fuzz || 'OFF' }}" \
+            -DBOOST_DNS_FUZZ_SMOKE_SECONDS=60
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: msvc-2022 (windows-2022)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Boost headers
+        id: cache-boost
+        uses: actions/cache@v4
+        with:
+          path: boost-src
+          key: boost-${{ env.BOOST_VERSION }}-headers-v1
+
+      - name: Download Boost headers
+        if: steps.cache-boost.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${BOOST_VERSION}"
+          u="${v//./_}"
+          curl -sSL --retry 5 -o boost.tar.gz \
+            "https://archives.boost.io/release/${v}/source/boost_${u}.tar.gz"
+          mkdir -p boost-src
+          tar xzf boost.tar.gz -C boost-src --strip-components=1 "boost_${u}/boost"
+          rm boost.tar.gz
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build \
+            -DBOOST_DNS_BOOST_INCLUDE_DIR="${GITHUB_WORKSPACE}/boost-src"
+
+      - name: Build
+        run: cmake --build build --config Debug
+
+      - name: Test
+        run: ctest --test-dir build -C Debug --output-on-failure
