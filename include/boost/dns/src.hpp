@@ -21,5 +21,7 @@
 #endif
 
 #include <boost/dns/impl/error.ipp>
+#include <boost/dns/impl/name.ipp>
+#include <boost/dns/impl/types.ipp>
 
 #endif // BOOST_DNS_SRC_HPP

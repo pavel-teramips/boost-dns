@@ -41,6 +41,8 @@ endfunction()
 
 # Unit tests are added here as the library grows.
 boost_dns_unit_test(error)
+boost_dns_unit_test(types)
+boost_dns_unit_test(name)
 
 # The library compiled once, for the separate-compilation test.
 add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")
