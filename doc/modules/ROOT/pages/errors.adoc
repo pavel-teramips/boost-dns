@@ -1,0 +1,32 @@
+= Error codes
+
+Boost.DNS reports failures through `boost::system::error_code` with the
+category returned by `boost::dns::get_error_category()` (named `boost.dns`).
+`boost::dns::error` converts implicitly, so `ec == dns::error::timeout` works.
+
+[cols="1,3"]
+|===
+| Code | Meaning
+
+| `name_not_found` | the name does not exist (NXDOMAIN)
+| `no_data` | the name exists but has no records of the requested type
+| `server_failure` | the nameserver failed to process the query (SERVFAIL)
+| `refused` | the nameserver refused the query (REFUSED)
+| `format_error` | the nameserver could not interpret the query (FORMERR)
+| `not_implemented` | the nameserver does not implement this kind of query (NOTIMP)
+| `timeout` | no nameserver replied within the configured attempts and timeouts
+| `truncated_tcp_failed` | the UDP reply was truncated and the retry over TCP failed
+| `malformed_reply` | the reply, or a record in it, is malformed and was not decoded
+| `name_too_long` | the name is longer than 255 bytes in wire form
+| `no_nameservers` | no nameservers are configured
+| `invalid_name` | the text is not a valid DNS name (empty label, bad escape, label over 63 bytes)
+| `message_too_large` | the message would exceed 65535 bytes
+| `invalid_record` | the record's data does not fit its type
+|===
+
+Cancellation is not a Boost.DNS code: a cancelled operation completes with
+`boost::asio::error::operation_aborted`, like every Asio operation.
+
+The codes from `name_not_found` to `no_nameservers` are the outcomes of
+resolution and appear from milestone M2. `invalid_name`, `message_too_large`
+and `invalid_record` are reported by the codec.

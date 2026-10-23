@@ -51,13 +51,17 @@ Boost is located with `find_package(Boost CONFIG)`. To build against an
 unpacked Boost release archive instead, pass
 `-DBOOST_DNS_BOOST_INCLUDE_DIR=/path/to/boost_1_90_0`.
 
-Fuzz targets (clang only):
+Fuzz targets (clang only). Each also registers a short smoke run with CTest;
+`BOOST_DNS_FUZZ_SMOKE_SECONDS` sets its length.
 
 ```sh
 cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ -DBOOST_DNS_BUILD_FUZZERS=ON
 cmake --build build-fuzz
-./build-fuzz/fuzz/boost_dns_fuzz_decode fuzz/corpus/decode -max_total_time=60
+./build-fuzz/fuzz/boost_dns_fuzz_decode -max_total_time=300 build-fuzz/fuzz/corpus-decode fuzz/corpus/decode
+./build-fuzz/fuzz/boost_dns_fuzz_config -max_total_time=300 build-fuzz/fuzz/corpus-config fuzz/corpus/config
 ```
+
+Documentation is AsciiDoc built with Antora; see [doc/README.md](doc/README.md).
 
 ## Layout
 
@@ -69,6 +73,7 @@ src/                      single TU for separate compilation
 test/unit/                unit tests (boost/core/lightweight_test.hpp)
 fuzz/                     libFuzzer targets and seed corpora
 doc/                      Antora documentation
+.github/workflows/        CI: GCC, Clang, Apple Clang, MSVC; sanitizers; fuzz smoke
 example/                  examples (from M3)
 ```
 

@@ -1,0 +1,158 @@
+= Messages and records
+
+The wire codec implements RFC 1035 messages with the extensions a stub
+resolver meets in practice: name compression (section 4.1.4), the OPT
+pseudo-record of EDNS0 (RFC 6891), and the record types listed below. It is
+sans-I/O: bytes in, values out.
+
+== Names
+
+Names are handled in two forms.
+
+Presentation form:: The familiar dotted text, `www.example.com`. A trailing
+dot is accepted on input and never produced on output; the root is written
+`.`. Inside a label, `\.` and `\\` stand for a literal dot and backslash and
+`\DDD` (three decimal digits) for any byte. Decoding escapes exactly those
+bytes plus everything outside printable ASCII, so a decoded name round-trips
+through the encoder unchanged and is safe to print or log.
+
+Wire form:: Length-prefixed labels, possibly compressed with pointers.
+
+Names are bytes, not hostnames: the codec does not restrict the characters of
+a label (RFC 2181 section 11). Comparison is case-insensitive for ASCII letters
+only (RFC 4343).
+
+[source,cpp]
+----
+std::vector<unsigned char> wire;
+boost::system::error_code ec = dns::encode_name("www.example.com", wire);
+// wire == {3,'w','w','w', 7,'e','x','a','m','p','l','e', 3,'c','o','m', 0}
+
+std::string text;
+auto next = dns::decode_name(wire, 0, text);   // result<std::size_t>: offset past the name
+
+dns::name_equal("Example.COM.", "example.com");          // true
+dns::canonical_name("WWW.Example.COM.");                 // "www.example.com"
+----
+
+=== Hardening
+
+The decoder is written for hostile input and rejects:
+
+* a compression pointer that does not point strictly backwards, which is also
+  what ends every pointer loop;
+* a chain of more than 127 pointers, bounding the work one name can demand;
+* the label types `0x40` and `0x80`, retired by RFC 6891;
+* a label over 63 bytes and a name over 255 wire bytes, however they are
+  assembled;
+* anything that runs past the end of the message.
+
+== Decoding
+
+`message_view::parse` walks the whole datagram once and validates its
+structure: every name, every record boundary, the section counts against the
+bytes present, and the single OPT record allowed by RFC 6891 (in the
+additional section, owned by the root). After that, the accessors cannot fail.
+The view does not own the bytes; it is valid while they are.
+
+[source,cpp]
+----
+auto parsed = dns::message_view::parse(datagram);
+if (parsed.has_error()) {
+    // error::malformed_reply: drop the datagram
+}
+const dns::message_view m = *parsed;
+
+dns::header h = m.header();
+dns::rcode rc = m.response_code();    // extended with the OPT record's high bits
+
+for (dns::question_view q : m.questions()) {
+    std::cout << q.name() << ' ' << dns::to_string(q.type()) << '\n';
+}
+for (dns::record r : m.answers()) {
+    std::cout << r.name() << ' ' << r.ttl() << ' ' << dns::to_string(r.type()) << '\n';
+    if (r.type() == dns::rr_type::a) {
+        auto a = r.as<dns::a>();          // result<dns::a>
+        if (a) std::cout << a->address << '\n';
+    }
+}
+----
+
+`record` exposes `name()`, `type()`, `class_()`, `ttl()`, the raw `rdata()`,
+and typed decoding through `as<T>()`. The typed decoders check RDLENGTH and the
+layout of RDATA against the type and report `error::malformed_reply` when they
+do not match: an A record with three or five bytes of RDATA is an error, never
+`0.0.0.0`. Decoding a record as a type it is not gives
+`error::invalid_record`. Unknown types are available raw.
+
+`decode_header` reads only the first twelve bytes, so the identifier and the
+TC bit of a reply can be checked even when the rest does not parse.
+
+[cols="1,1,3"]
+|===
+| Type | Fields | Validation
+
+| `a` | `address` (`address_v4`) | RDLENGTH is 4
+| `aaaa` | `address` (`address_v6`) | RDLENGTH is 16
+| `cname`, `ns`, `ptr` | `name` | one name filling RDATA exactly
+| `mx` | `preference`, `exchange` | 2 bytes and a name filling RDATA
+| `txt` | `strings` | one or more character-strings filling RDATA
+| `srv` | `priority`, `weight`, `port`, `target` | 6 bytes and a name filling RDATA
+| `soa` | `mname`, `rname`, `serial`, `refresh`, `retry`, `expire`, `minimum` | two names and 20 bytes
+| `caa` | `flags`, `tag`, `value` | a tag of 1 to 255 bytes within RDATA
+| `opt` | `udp_payload`, `extended_rcode`, `version`, `dnssec_ok`, `flags`, `options` | options filling RDATA exactly
+|===
+
+Names embedded in RDATA may be compressed in any type on input; a name must
+end inside the RDATA of its record, not run on into the next record.
+
+== Encoding
+
+`encoder` builds a message with name compression. Questions come first, then
+answer, authority and additional records; the header counts follow
+automatically. The first failure is remembered and `finish()` reports it, so a
+half-built message is never handed out. The 65535-byte limit of a DNS message
+is enforced on every append.
+
+[source,cpp]
+----
+dns::header h;
+h.id = 0x1234;
+h.response = true;
+h.recursion_available = true;
+
+dns::encoder e(h);
+e.question("www.example.com", dns::rr_type::a);
+e.answer("www.example.com", 300, dns::cname{"web.example.com"});
+e.answer("web.example.com", 60, dns::a{boost::asio::ip::make_address_v4("192.0.2.1")});
+e.authority("example.com", 86400, dns::ns{"ns1.example.com"});
+e.opt(1232);
+
+boost::system::result<std::vector<unsigned char>> bytes = e.finish();
+----
+
+Owner names are compressed against every name already in the message,
+matching suffixes case-insensitively. Names inside RDATA are compressed only
+for the RFC 1035 types (CNAME, NS, PTR, MX, SOA), as RFC 3597 requires; the
+SRV target is written in full (RFC 2782). A user-defined record type takes part
+by providing `static constexpr rr_type type` and
+`static error_code encode(const T&, rdata_writer&)`, where `rdata_writer`
+offers `write_name`, `write_u8`, `write_u16`, `write_u32`, `write_bytes` and
+`write_character_string`.
+
+`encode_query` produces the standard query the resolver sends: RD set, one
+question, and an OPT record advertising a 1232-byte UDP payload unless
+`query_options::edns0` is cleared.
+
+[source,cpp]
+----
+auto q = dns::encode_query(id, "example.com", dns::rr_type::aaaa);
+----
+
+== Fuzzing
+
+The decoder has a libFuzzer target (`fuzz/decode.cpp`) that parses every
+input, walks every section, decodes each record as its type and checks that
+what decodes re-encodes and decodes to the same value. A second target covers
+the text parsers. The seed corpora in `fuzz/corpus` include the inputs of
+every bug fuzzing has found.

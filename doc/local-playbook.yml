@@ -1,0 +1,20 @@
+# Builds a local preview of the documentation with the default Antora UI:
+#
+#   cd doc && npx antora local-playbook.yml
+#
+# The output lands in doc/build/site. Boost's site builds the same component
+# with its own playbook and UI.
+site:
+  title: Boost.DNS
+  start_page: dns::index.adoc
+content:
+  sources:
+    - url: ..
+      start_path: doc
+      branches: HEAD
+ui:
+  bundle:
+    url: https://gitlab.com/antora/antora-ui-default/-/jobs/artifacts/HEAD/raw/build/ui-bundle.zip?job=bundle-stable
+    snapshot: true
+output:
+  dir: build/site

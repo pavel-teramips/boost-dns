@@ -1,0 +1,36 @@
+= Scope and limitations
+
+Boost.DNS is a stub resolver: it asks the recursive nameservers the platform
+is configured with and interprets their answers. It is not a replacement for
+the operating system's resolver, and it says so here so that users can choose.
+
+== In scope
+
+* Stub resolution over UDP with TCP retry on truncation (RFC 1034, 1035, 7766).
+* Queries for any record type, with typed decoding of A, AAAA, CNAME, NS,
+  PTR, MX, TXT, SRV, SOA, CAA and OPT; unknown types exposed raw.
+* A `getaddrinfo`-shaped host lookup: A and AAAA in parallel, search list,
+  `ndots`, hosts file.
+* EDNS0 with a 1232-byte advertised payload and a fallback for servers that
+  reject it.
+* Platform configuration from `resolv.conf` and `hosts` on POSIX and from the
+  adapters and registry on Windows.
+* Nameserver failover, `rotate`, retransmit backoff, per-attempt timeouts,
+  glibc-compatible search semantics.
+* Asio completion tokens, per-operation cancellation, executors.
+* An optional positive and negative TTL cache.
+* Forgery resistance: random identifiers, a fresh ephemeral port per query,
+  strict matching of identifier, question and source, a hardened parser.
+
+== Out of scope
+
+DNSSEC validation:: The AD bit is exposed, not trusted.
+DNS over TLS or HTTPS:: Not provided.
+Multicast DNS, LLMNR, NetBIOS:: `.local` names are not special.
+Name Service Switch fidelity:: `nsswitch.conf` plugins, systemd-resolved
+split DNS and macOS scoped resolvers are not consulted. A program that needs
+the operating system's full view of name resolution should use the operating
+system's resolver.
+Recursive resolution and serving:: Boost.DNS only asks recursive servers.
+Happy Eyeballs:: Connection racing is the caller's job; the library returns
+both address families.

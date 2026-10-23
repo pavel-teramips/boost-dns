@@ -1,0 +1,86 @@
+= Boost.DNS
+:navtitle: Overview
+
+An asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.
+
+NOTE: Boost.DNS is under development and not yet part of Boost. This
+documentation describes what exists today: the sans-I/O core of milestone M1.
+The resolver I/O object arrives in milestone M3.
+
+== Why
+
+`boost::asio::ip::tcp::resolver::async_resolve` runs `getaddrinfo()` on a
+hidden thread pool. The consequences surface in practice:
+
+* it cannot be cancelled: the thread sits in `getaddrinfo()` until the OS
+  resolver gives up, around twenty seconds with a dead nameserver
+  (https://trac.cpp.al/trac10/ticket/11964[Boost ticket #11964]);
+* lookups serialise behind the stuck one;
+* a program that forbids hidden threads cannot use it at all.
+
+Christopher Kohlhoff listed asynchronous DNS under _What's Missing_ in the
+https://listarchives.boost.org/Archives/boost/2005/08/92104.php[2005 Asio
+proposal]. Boost.DNS is that piece: a stub resolver that speaks RFC 1035 over
+UDP and TCP to the recursive nameservers the platform is configured with, with
+glibc-compatible search semantics, Asio completion tokens and per-operation
+cancellation.
+
+== Design
+
+The library has three layers.
+
+[cols="1,3"]
+|===
+| Layer | Contents
+
+| `core` (sans-I/O)
+| The wire codec, typed records, the configuration model and file parsers,
+  and (from M2) the query state machine that encodes the whole resolution
+  policy. No sockets, no clock, no threads: everything is testable with byte
+  arrays and fuzzable.
+
+| `asio`
+| `basic_resolver<Executor>` with `async_query` and `async_lookup`, built on
+  the state machine (M3).
+
+| `system`
+| Platform configuration readers: `resolv.conf` and `hosts` on POSIX,
+  adapters and the registry on Windows (M4).
+|===
+
+== What is available now
+
+* xref:wire.adoc[Messages and records]: encoding queries and responses,
+  decoding over a non-owning view, typed access to A, AAAA, CNAME, NS, PTR,
+  MX, TXT, SRV, SOA, CAA and OPT with RDLENGTH validation, and the hardened
+  name decoder.
+* xref:configuration.adoc[Configuration]: the `config` value, the
+  `resolv.conf` parser matching glibc, and the hosts table.
+* xref:errors.adoc[Error codes]: the `boost::dns::error` category.
+
+== Requirements
+
+C++17 and Boost 1.81 or later. The library depends on Boost.Asio, Boost.Core,
+Boost.System, Boost.Config and Boost.Assert. It is header-only by default;
+define `BOOST_DNS_SEPARATE_COMPILATION` and compile `src/src.cpp` once to build
+the non-template parts separately.
+
+[source,cpp]
+----
+#include <boost/dns.hpp>   // everything, or the individual headers below
+----
+
+[cols="1,2"]
+|===
+| Header | Provides
+
+| `<boost/dns/types.hpp>` | `rr_type`, `rr_class`, `rcode`, `opcode`, size limits
+| `<boost/dns/error.hpp>` | `error` and its category
+| `<boost/dns/name.hpp>` | presentation and wire form names
+| `<boost/dns/message.hpp>` | `header`, `question`, `message_view`, `record`
+| `<boost/dns/encoder.hpp>` | `encoder`, `encode_query`
+| `<boost/dns/rdata.hpp>` | typed record data
+| `<boost/dns/config.hpp>` | `config`, `endpoint`
+| `<boost/dns/resolv_conf.hpp>` | `parse_resolv_conf`
+| `<boost/dns/hosts.hpp>` | `hosts_table`, `parse_hosts`
+|===

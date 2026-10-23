@@ -1,0 +1,5 @@
+name: dns
+title: Boost.DNS
+version: ~
+nav:
+  - modules/ROOT/nav.adoc

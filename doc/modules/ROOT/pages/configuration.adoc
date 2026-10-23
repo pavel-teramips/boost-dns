@@ -1,0 +1,101 @@
+= Configuration
+
+`config` is the value the resolver takes: what `resolv.conf` and the hosts
+file express, with glibc's defaults. It is a plain value; the resolver takes
+it by value, and reloading is the user's decision rather than a hidden file
+watcher.
+
+[cols="1,1,3"]
+|===
+| Field | Default | Meaning
+
+| `nameservers` | none | `endpoint` values in the order they are tried; at most three are read from `resolv.conf`
+| `search` | none | suffixes appended to names with fewer than `ndots` dots, and tried after an as-is query otherwise
+| `ndots` | 1 | a name with at least this many dots is tried as-is first
+| `timeout` | 5 s | the base timeout of one query to one server; later passes wait longer
+| `attempts` | 2 | passes over the nameserver list before a name is given up on
+| `rotate` | false | start each query at a different nameserver
+| `edns0` | true | advertise EDNS0 with `udp_payload`; fall back on a server that rejects it
+| `udp_payload` | 1232 | the UDP payload size advertised through EDNS0
+| `single_request` | false | ask for A and AAAA one after the other instead of concurrently
+| `hosts` | empty | the hosts table consulted before the network
+|===
+
+A default-constructed `config` names no nameserver. `parse_resolv_conf` and
+the platform readers supply `127.0.0.1:53` when nothing is configured, as
+glibc does.
+
+== resolv.conf
+
+`parse_resolv_conf(text, env)` turns the text of `resolv.conf` into a `config`
+the way glibc reads it (resolv.conf(5)). It is pure text to struct and never
+fails: a damaged file degrades to the defaults rather than to no resolver.
+
+[cols="1,3"]
+|===
+| Keyword | Handling
+
+| `nameserver` | the first three usable addresses, IPv4 or IPv6 (with an optional `%scope`); no port syntax
+| `domain` | a one-entry search list
+| `search` | the search list; the last of `domain` and `search` wins
+| `options` | see below; several lines accumulate
+| `sortlist`, `lookup`, `family`, anything else | ignored
+|===
+
+Comments start with `#` or `;`. Entries of the search list are kept as written.
+
+[cols="1,1,2"]
+|===
+| Option | Range | Effect
+
+| `ndots:n` | 0 to 15 | `config::ndots`
+| `timeout:n` | 1 to 30 | `config::timeout`, in seconds
+| `attempts:n` | 1 to 5 | `config::attempts`
+| `rotate` | | `config::rotate`
+| `edns0` | | `config::edns0`
+| `single-request`, `single-request-reopen` | | `config::single_request`
+| `use-vc`, `no-tld-query`, `trust-ad`, `no-reload`, `no-aaaa`, `inet6`, `debug`, others | | ignored
+|===
+
+Values outside a range are clamped to it. These are glibc's limits
+(`RES_MAXNDOTS`, `RES_MAXRETRANS`, `RES_MAXRETRY`); where glibc accepts
+`timeout:0` or `attempts:0`, which make every query fail, Boost.DNS clamps to
+1.
+
+The environment is passed in rather than read, keeping the parser free of
+environment access and the tests deterministic:
+
+[source,cpp]
+----
+dns::resolv_conf_environment env;
+if (const char* v = std::getenv("LOCALDOMAIN")) env.localdomain = v;   // replaces the search list
+if (const char* v = std::getenv("RES_OPTIONS")) env.res_options = v;   // applied last
+dns::config c = dns::parse_resolv_conf(text, env);
+----
+
+`apply_resolver_options(config&, text)` applies options in `options` line
+syntax on their own.
+
+== Hosts file
+
+`parse_hosts(text)` builds a `hosts_table` from `/etc/hosts` or
+`%SystemRoot%\System32\drivers\etc\hosts`. Each line is an address followed by
+one or more names; `#` starts a comment. Lines that do not fit (an address that
+does not parse, no names) are skipped, as glibc skips them, and a name that is
+not a valid DNS name is dropped from its line.
+
+Lookups ignore case and a trailing dot. A name on several lines answers with
+every address, in file order, duplicates collapsed.
+
+[source,cpp]
+----
+dns::hosts_table hosts = dns::parse_hosts(text);
+std::vector<boost::asio::ip::address> a = hosts.find("localhost");   // 127.0.0.1, ::1
+std::optional<std::string> n = hosts.find_name(boost::asio::ip::make_address("::1"));
+----
+
+== Platform readers
+
+`system_config()`, which reads `resolv.conf`, the hosts file and the
+environment on POSIX and the adapter list and registry on Windows, is part of
+milestone M4. Until then, read the files yourself and call the parsers.
