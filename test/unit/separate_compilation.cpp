@@ -11,6 +11,7 @@
 
 #include <boost/dns.hpp>
 
+#include <boost/asio/ip/address.hpp>
 #include <boost/core/lightweight_test.hpp>
 
 #include <string>
@@ -62,6 +63,63 @@ int main()
         BOOST_TEST_EQ(r.name(), ".");
     }
     BOOST_TEST(m->records(dns::section::answer).empty());
+
+    dns::encoder typed;
+    BOOST_TEST(!typed.question("example.com", dns::rr_type::a));
+    BOOST_TEST(
+        !typed.answer("example.com", 60, dns::a{boost::asio::ip::make_address_v4("192.0.2.1")}));
+    BOOST_TEST(
+        !typed.answer("example.com", 60, dns::aaaa{boost::asio::ip::make_address_v6("::1")}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::cname{"a.example.com"}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::ns{"ns.example.com"}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::ptr{"p.example.com"}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::mx{10, "mx.example.com"}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::txt{{"text"}}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::srv{1, 2, 3, "srv.example.com"}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::soa{"m", "r", 1, 2, 3, 4, 5}));
+    BOOST_TEST(!typed.answer("example.com", 60, dns::caa{0, "issue", "ca.example"}));
+    BOOST_TEST(!typed.opt(dns::opt{}));
+    auto tb = typed.finish();
+    BOOST_TEST(tb.has_value());
+    auto tm = dns::message_view::parse(*tb);
+    BOOST_TEST(tm.has_value());
+    for (dns::record r : tm->answers()) {
+        switch (r.type()) {
+        case dns::rr_type::a:
+            BOOST_TEST(r.as<dns::a>().has_value());
+            break;
+        case dns::rr_type::aaaa:
+            BOOST_TEST(r.as<dns::aaaa>().has_value());
+            break;
+        case dns::rr_type::cname:
+            BOOST_TEST(r.as<dns::cname>().has_value());
+            break;
+        case dns::rr_type::ns:
+            BOOST_TEST(r.as<dns::ns>().has_value());
+            break;
+        case dns::rr_type::ptr:
+            BOOST_TEST(r.as<dns::ptr>().has_value());
+            break;
+        case dns::rr_type::mx:
+            BOOST_TEST(r.as<dns::mx>().has_value());
+            break;
+        case dns::rr_type::txt:
+            BOOST_TEST(r.as<dns::txt>().has_value());
+            break;
+        case dns::rr_type::srv:
+            BOOST_TEST(r.as<dns::srv>().has_value());
+            break;
+        case dns::rr_type::soa:
+            BOOST_TEST(r.as<dns::soa>().has_value());
+            break;
+        case dns::rr_type::caa:
+            BOOST_TEST(r.as<dns::caa>().has_value());
+            break;
+        default:
+            BOOST_ERROR("unexpected type");
+        }
+    }
+    BOOST_TEST(tm->opt()->as<dns::opt>().has_value());
 
     return boost::report_errors();
 }

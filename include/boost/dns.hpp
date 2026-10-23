@@ -14,6 +14,7 @@
 #include <boost/dns/error.hpp>
 #include <boost/dns/message.hpp>
 #include <boost/dns/name.hpp>
+#include <boost/dns/rdata.hpp>
 #include <boost/dns/types.hpp>
 
 #endif // BOOST_DNS_HPP

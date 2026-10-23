@@ -45,6 +45,7 @@ boost_dns_unit_test(types)
 boost_dns_unit_test(name)
 boost_dns_unit_test(encoder)
 boost_dns_unit_test(message)
+boost_dns_unit_test(rdata)
 
 # The library compiled once, for the separate-compilation test.
 add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")

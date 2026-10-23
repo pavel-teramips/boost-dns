@@ -301,7 +301,7 @@ boost::system::error_code rdata_writer::write_bytes(boost::span<const unsigned c
 boost::system::error_code rdata_writer::write_character_string(std::string_view s)
 {
     if (s.size() > 255) {
-        return encoder_.fail(error::message_too_large);
+        return encoder_.fail(error::invalid_record);
     }
     if (const boost::system::error_code ec = encoder_.reserve(1 + s.size())) {
         return ec;

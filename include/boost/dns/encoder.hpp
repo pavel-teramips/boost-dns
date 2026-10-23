@@ -28,6 +28,7 @@ namespace boost {
 namespace dns {
 
 class encoder;
+struct opt;
 
 /** Writes the RDATA of one record while an @ref encoder builds it.
 
@@ -176,6 +177,9 @@ public:
     BOOST_DNS_DECL boost::system::error_code opt(std::uint16_t udp_payload, bool dnssec_ok = false,
                                                  std::uint8_t extended_rcode = 0,
                                                  std::uint8_t version = 0);
+
+    /// Appends an OPT pseudo-record with the given fields and options (declared in rdata.hpp).
+    BOOST_DNS_DECL boost::system::error_code opt(const dns::opt& o);
 
     /// The first error, if any append failed.
     boost::system::error_code error() const noexcept { return error_; }

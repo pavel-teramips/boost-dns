@@ -233,7 +233,7 @@ static void test_typed_and_sections()
 
     // A character-string over 255 bytes cannot be written.
     BOOST_TEST(e.answer("example.com", 5, demo{"x", std::string(256, 'a')}) ==
-               dns::error::message_too_large);
+               dns::error::invalid_record);
     BOOST_TEST(e.finish().has_error());
 
     // Errors are sticky: a bad name fails the record, the next append and finish().

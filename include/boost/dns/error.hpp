@@ -60,7 +60,11 @@ enum class error {
     invalid_name,
 
     /// The message would exceed 65535 bytes, the largest DNS message.
-    message_too_large
+    message_too_large,
+
+    /// The record's data does not fit its type: decoding as another type, or
+    /// encoding data the type cannot carry (an empty TXT, a 300-byte character-string).
+    invalid_record
 };
 
 /// Returns the error category for Boost.DNS error codes.

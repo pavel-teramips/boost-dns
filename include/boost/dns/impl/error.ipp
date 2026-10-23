@@ -59,6 +59,8 @@ public:
             return "the text is not a valid DNS name";
         case error::message_too_large:
             return "the message would exceed 65535 bytes";
+        case error::invalid_record:
+            return "the record's data does not fit its type";
         default:
             return "unknown boost.dns error";
         }

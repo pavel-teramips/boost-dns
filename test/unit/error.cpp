@@ -23,7 +23,7 @@ int main()
         dns::error::timeout,           dns::error::truncated_tcp_failed,
         dns::error::malformed_reply,   dns::error::name_too_long,
         dns::error::no_nameservers,    dns::error::invalid_name,
-        dns::error::message_too_large,
+        dns::error::message_too_large, dns::error::invalid_record,
     };
 
     // Implicit conversion to error_code, category identity, and comparison.
