@@ -42,5 +42,13 @@ int main()
     BOOST_TEST(dns::name_equal(text, "EXAMPLE.COM."));
     BOOST_TEST(dns::canonical_name("A.B").has_value());
 
+    auto q = dns::encode_query(1, "example.com", dns::rr_type::a);
+    BOOST_TEST(q.has_value());
+    BOOST_TEST(dns::decode_header(*q).has_value());
+    dns::encoder e;
+    BOOST_TEST(!e.question("example.com", dns::rr_type::a));
+    BOOST_TEST(!e.opt(1232));
+    BOOST_TEST(e.finish().has_value());
+
     return boost::report_errors();
 }
