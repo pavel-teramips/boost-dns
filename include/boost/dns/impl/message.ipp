@@ -169,9 +169,12 @@ message_view::parse(boost::span<const unsigned char> message) noexcept
     if (message.size() < header_size) {
         return error::malformed_reply;
     }
+    // Names are validated against the whole datagram, and every accessor
+    // decodes against the same span: a pointer may legitimately land on a
+    // label that extends past the last record.
     message_view v;
     v.data_ = message.data();
-    v.size_ = message.size(); // the full span while names are validated against it
+    v.size_ = message.size();
 
     const dns::header h = detail::read_header(message.data());
     v.count_[0] = h.question_count;
@@ -215,7 +218,6 @@ message_view::parse(boost::span<const unsigned char> message) noexcept
         }
     }
     v.section_begin_[4] = pos;
-    v.size_ = pos; // trailing bytes are not part of the message
     return v;
 }
 

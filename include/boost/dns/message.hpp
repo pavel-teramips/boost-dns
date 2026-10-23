@@ -331,7 +331,8 @@ private:
     record is decoded as a type.
 
     The view does not own the bytes; it is valid while they are. Bytes after
-    the last record are ignored and excluded from @ref data.
+    the last record are not parsed but remain part of @ref data, since a
+    compressed name may refer to them.
 */
 class message_view {
 public:
@@ -368,14 +369,17 @@ public:
     /// The OPT pseudo-record from the additional section, if present.
     BOOST_DNS_DECL std::optional<record> opt() const noexcept;
 
-    /// The message bytes, up to the end of the last record.
+    /// The whole datagram the view was parsed from.
     boost::span<const unsigned char> data() const noexcept
     {
         return boost::span<const unsigned char>(data_, size_);
     }
 
-    /// The size of the parsed message.
+    /// The size of the datagram.
     std::size_t size() const noexcept { return size_; }
+
+    /// The offset just past the last record; bytes from here on were not parsed.
+    std::size_t parsed_size() const noexcept { return section_begin_[4]; }
 
 private:
     const unsigned char* data_ = nullptr;

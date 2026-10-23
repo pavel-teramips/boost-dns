@@ -167,14 +167,48 @@ static void test_parse_reply()
     dns::message_view m2 = m;
     BOOST_TEST_EQ(m2.answers().size(), 3u);
 
-    // Trailing bytes are ignored and excluded from data().
+    BOOST_TEST_EQ(m.parsed_size(), reply.size());
+
+    // Trailing bytes are not parsed but stay part of the datagram.
     bytes padded = reply;
     padded.insert(padded.end(), {0xDE, 0xAD, 0xBE, 0xEF});
     auto p2 = dns::message_view::parse(padded);
     BOOST_TEST(p2.has_value());
     if (p2.has_value()) {
-        BOOST_TEST_EQ(p2->size(), reply.size());
-        BOOST_TEST(equal(p2->data(), reply));
+        BOOST_TEST_EQ(p2->size(), padded.size());
+        BOOST_TEST_EQ(p2->parsed_size(), reply.size());
+        BOOST_TEST(equal(p2->data(), padded));
+    }
+
+    // A pointer may land on a label that extends past the last record (found
+    // by fuzzing). Record 1 carries RDATA whose first byte, 20, reads as a
+    // label length; record 2's owner points at it. The label then covers the
+    // rest of record 1, all of record 2 and five trailing bytes, and ends at a
+    // zero in the trailing bytes. The accessors must decode it against the
+    // whole datagram, not just the parsed part.
+    {
+        bytes m3 = b({0,    0,   0,   0,   0,   1, 0, 2, 0, 0, 0, 0, // header
+                      1,    'a', 0,   0,   1,   0, 1,                // question "a" A IN
+                      0xC0, 12,  0,   1,   0,   1, 0, 0, 0, 0, 0, 4, 20, 'x', 'y', 'z', // record 1
+                      0xC0, 31,  0,   1,   0,   1, 0, 0, 0, 0, 0, 0, // record 2, owner -> 31
+                      'q',  'q', 'q', 'q', 'q', 0});                 // trailing
+        auto p3 = dns::message_view::parse(m3);
+        BOOST_TEST(p3.has_value());
+        if (p3.has_value()) {
+            BOOST_TEST_EQ(p3->parsed_size(), 47u);
+            BOOST_TEST_EQ(p3->size(), 53u);
+            BOOST_TEST_EQ(p3->answers().size(), 2u);
+            auto it3 = p3->answers().begin();
+            BOOST_TEST_EQ((*it3).name(), "a");
+            ++it3;
+            BOOST_TEST_EQ((*it3).name(), "xyz\\192\\031\\000\\001\\000\\001\\000\\000\\000"
+                                         "\\000\\000\\000qqqqq");
+            ++it3;
+            BOOST_TEST(it3 == p3->answers().end());
+        }
+        // Without the trailing zero the label has no terminator: malformed.
+        m3.pop_back();
+        BOOST_TEST(dns::message_view::parse(m3).has_error());
     }
 }
 
