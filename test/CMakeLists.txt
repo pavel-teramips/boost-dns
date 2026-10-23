@@ -40,3 +40,14 @@ function(boost_dns_unit_test name)
 endfunction()
 
 # Unit tests are added here as the library grows.
+boost_dns_unit_test(error)
+
+# The library compiled once, for the separate-compilation test.
+add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")
+target_link_libraries(boost_dns_compiled PUBLIC Boost::dns boost_dns_test_options)
+target_compile_definitions(boost_dns_compiled PUBLIC BOOST_DNS_SEPARATE_COMPILATION)
+
+add_executable(boost_dns_separate_compilation
+    "${CMAKE_CURRENT_SOURCE_DIR}/unit/separate_compilation.cpp")
+target_link_libraries(boost_dns_separate_compilation PRIVATE boost_dns_compiled)
+add_test(NAME boost_dns_separate_compilation COMMAND boost_dns_separate_compilation)
