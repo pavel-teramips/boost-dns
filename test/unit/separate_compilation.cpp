@@ -121,5 +121,18 @@ int main()
     }
     BOOST_TEST(tm->opt()->as<dns::opt>().has_value());
 
+    dns::hosts_table hosts = dns::parse_hosts("127.0.0.1 localhost\n");
+    BOOST_TEST_EQ(hosts.find("localhost").size(), 1u);
+    BOOST_TEST(hosts.find_name(boost::asio::ip::make_address("127.0.0.1")).has_value());
+    dns::hosts_entry entry;
+    entry.address = boost::asio::ip::make_address("10.0.0.1");
+    entry.names = {"box"};
+    BOOST_TEST(hosts.add(entry));
+    hosts.clear();
+    dns::config c = dns::parse_resolv_conf("nameserver 10.0.0.1\n");
+    BOOST_TEST_EQ(dns::to_string(c.nameservers.at(0)), "10.0.0.1:53");
+    dns::apply_resolver_options(c, "ndots:3");
+    BOOST_TEST_EQ(c.ndots, 3);
+
     return boost::report_errors();
 }
