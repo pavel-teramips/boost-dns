@@ -76,6 +76,11 @@ inline bool ascii_is_digit(unsigned char c) noexcept
     return c >= '0' && c <= '9';
 }
 
+inline bool ascii_is_hex_digit(unsigned char c) noexcept
+{
+    return ascii_is_digit(c) || (ascii_lower(c) >= 'a' && ascii_lower(c) <= 'f');
+}
+
 inline bool ascii_is_space(unsigned char c) noexcept
 {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';

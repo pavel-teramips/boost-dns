@@ -40,7 +40,11 @@ int main()
                              "192.0.2.15  a..b\n"
                              "   192.0.2.16   leading-space\n"
                              "fe80::1%1   linklocal\n"
-                             "#192.0.2.17 commented";
+                             "#192.0.2.17 commented\n"
+                             "10.1 shorthand\n"
+                             "010.0.0.1 leadingzero\n"
+                             "192.0.2.18:80 withport\n"
+                             "[::1] bracketed";
     const dns::hosts_table hosts = dns::parse_hosts(text);
 
     // One entry per usable line.
@@ -77,6 +81,12 @@ int main()
             BOOST_TEST_EQ(ll[0].to_v6().scope_id(), 1u);
         }
     }
+    // Only the forms inet_pton(3) accepts are addresses, on every platform.
+    BOOST_TEST(hosts.find("shorthand").empty());
+    BOOST_TEST(hosts.find("leadingzero").empty());
+    BOOST_TEST(hosts.find("withport").empty());
+    BOOST_TEST(hosts.find("bracketed").empty());
+
     // Duplicate addresses collapse; distinct ones are all returned.
     BOOST_TEST(strings(hosts.find("dup")) ==
                std::vector<std::string>({"192.0.2.11", "192.0.2.12"}));

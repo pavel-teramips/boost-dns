@@ -8,6 +8,7 @@
 #ifndef BOOST_DNS_IMPL_RESOLV_CONF_IPP
 #define BOOST_DNS_IMPL_RESOLV_CONF_IPP
 
+#include <boost/dns/detail/address.hpp>
 #include <boost/dns/detail/text.hpp>
 #include <boost/dns/resolv_conf.hpp>
 
@@ -70,8 +71,7 @@ config parse_resolv_conf(std::string_view text, const resolv_conf_environment& e
                 return;
             }
             boost::system::error_code ec;
-            const boost::asio::ip::address address =
-                boost::asio::ip::make_address(std::string(tokens[1]), ec);
+            const boost::asio::ip::address address = detail::parse_address(tokens[1], ec);
             if (ec) {
                 return;
             }

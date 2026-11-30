@@ -8,6 +8,7 @@
 #ifndef BOOST_DNS_IMPL_HOSTS_IPP
 #define BOOST_DNS_IMPL_HOSTS_IPP
 
+#include <boost/dns/detail/address.hpp>
 #include <boost/dns/detail/text.hpp>
 #include <boost/dns/hosts.hpp>
 #include <boost/dns/name.hpp>
@@ -87,8 +88,7 @@ hosts_table parse_hosts(std::string_view text)
             return;
         }
         boost::system::error_code ec;
-        const boost::asio::ip::address address =
-            boost::asio::ip::make_address(std::string(tokens[0]), ec);
+        const boost::asio::ip::address address = detail::parse_address(tokens[0], ec);
         if (ec) {
             return;
         }
