@@ -29,6 +29,7 @@ namespace boost {
 namespace dns {
 
 class cache;
+struct query_flags;
 
 namespace core {
 
@@ -180,6 +181,7 @@ private:
         saw_io_error = 1u << 6
     };
 
+    query_flags cache_flags(bool without_opt) const noexcept;
     std::size_t current_server() const noexcept;
     std::chrono::milliseconds attempt_timeout(std::size_t server) const noexcept;
     channel_id new_channel() noexcept;

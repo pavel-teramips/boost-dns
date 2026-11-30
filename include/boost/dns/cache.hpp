@@ -27,6 +27,21 @@
 namespace boost {
 namespace dns {
 
+/** The bits of a query that change what a server answers, and so belong to
+    the cache key with the question: a reply fetched with DNSSEC checking
+    disabled must not answer a query that wants it checked.
+*/
+struct query_flags {
+    /// RD: recursion desired.
+    bool recursion_desired = true;
+
+    /// CD: checking disabled.
+    bool checking_disabled = false;
+
+    /// DO: DNSSEC records requested (through the OPT record).
+    bool dnssec_ok = false;
+};
+
 /// Limits of a @ref cache.
 struct cache_options {
     /// The most entries held; the least recently used goes first.
@@ -42,7 +57,8 @@ struct cache_options {
 
 /** A cache of nameserver replies, by question, honouring their TTLs.
 
-    A reply with data is kept for the smallest TTL among its answer records;
+    Replies are kept by question and by the @ref query_flags they were asked
+    with. A reply with data is kept for the smallest TTL among its answer records;
     a negative reply (NXDOMAIN, or NOERROR without data) for the smaller of
     its SOA record's TTL and the SOA's minimum field (RFC 2308 section 5), and
     not at all without an SOA. A reply served from the cache has every TTL
@@ -60,15 +76,16 @@ public:
     cache(const cache&) = delete;
     cache& operator=(const cache&) = delete;
 
-    /// A reply for `q` still valid at `now`, with its TTLs lowered by its age.
-    BOOST_DNS_DECL std::optional<std::vector<unsigned char>> find(const question& q,
-                                                                   core::time_point now);
+    /// A reply for `q`, asked with `flags`, still valid at `now`, with its TTLs lowered by its age.
+    BOOST_DNS_DECL std::optional<std::vector<unsigned char>>
+    find(const question& q, core::time_point now, const query_flags& flags = {});
 
-    /** Keeps `reply` to `q`, received at `now`, if it may be cached: a
-        NOERROR or NXDOMAIN reply that parses, with a TTL over zero.
+    /** Keeps `reply` to `q`, asked with `flags` and received at `now`, if it
+        may be cached: a NOERROR or NXDOMAIN reply that parses, with a TTL
+        over zero. A TTL of 2^31 or more counts as zero (RFC 2181 section 8).
     */
     BOOST_DNS_DECL void store(const question& q, boost::span<const unsigned char> reply,
-                              core::time_point now);
+                              core::time_point now, const query_flags& flags = {});
 
     /// Drops every entry.
     BOOST_DNS_DECL void clear();
@@ -84,7 +101,8 @@ private:
         core::time_point expires;
     };
 
-    BOOST_DNS_DECL static std::optional<std::string> key_of(const question& q);
+    BOOST_DNS_DECL static std::optional<std::string> key_of(const question& q,
+                                                            const query_flags& flags);
 
     cache_options options_;
     mutable std::mutex mutex_;

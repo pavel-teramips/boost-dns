@@ -21,6 +21,12 @@ namespace dns {
 
 namespace detail {
 
+// RFC 2181 section 8: a TTL with the top bit set is to be taken as zero.
+inline std::uint32_t effective_ttl(std::uint32_t ttl) noexcept
+{
+    return ttl > 0x7FFFFFFFu ? 0 : ttl;
+}
+
 // How long a reply may be kept, by RFC 2308 for a negative one; nothing
 // when it may not be kept at all.
 inline std::optional<std::chrono::seconds> cacheable_ttl(const message_view& m, const question& q,
@@ -35,7 +41,8 @@ inline std::optional<std::chrono::seconds> cacheable_ttl(const message_view& m, 
     std::optional<std::uint32_t> ttl;
     if (positive) {
         for (const record r : m.answers()) {
-            ttl = std::min(ttl.value_or(r.ttl()), r.ttl());
+            const std::uint32_t t = effective_ttl(r.ttl());
+            ttl = std::min(ttl.value_or(t), t);
         }
         if (!ttl.has_value()) {
             return std::nullopt;
@@ -50,7 +57,7 @@ inline std::optional<std::chrono::seconds> cacheable_ttl(const message_view& m, 
         if (s.has_error()) {
             return std::nullopt;
         }
-        ttl = std::min(r.ttl(), s->minimum);
+        ttl = std::min(effective_ttl(r.ttl()), effective_ttl(s->minimum));
         break;
     }
     if (!ttl.has_value()) {
@@ -83,19 +90,22 @@ inline void age_ttls(std::vector<unsigned char>& reply, std::uint32_t age)
 
 } // namespace detail
 
-std::optional<std::string> cache::key_of(const question& q)
+std::optional<std::string> cache::key_of(const question& q, const query_flags& flags)
 {
     auto name = canonical_name(q.name);
     if (name.has_error()) {
         return std::nullopt;
     }
     return *name + '/' + std::to_string(static_cast<unsigned>(q.type)) + '/' +
-           std::to_string(static_cast<unsigned>(q.class_));
+           std::to_string(static_cast<unsigned>(q.class_)) + '/' +
+           (flags.recursion_desired ? "rd" : "-") + (flags.checking_disabled ? "cd" : "-") +
+           (flags.dnssec_ok ? "do" : "-");
 }
 
-std::optional<std::vector<unsigned char>> cache::find(const question& q, core::time_point now)
+std::optional<std::vector<unsigned char>> cache::find(const question& q, core::time_point now,
+                                                      const query_flags& flags)
 {
-    const auto key = key_of(q);
+    const auto key = key_of(q, flags);
     if (!key.has_value()) {
         return std::nullopt;
     }
@@ -116,12 +126,13 @@ std::optional<std::vector<unsigned char>> cache::find(const question& q, core::t
     return reply;
 }
 
-void cache::store(const question& q, boost::span<const unsigned char> reply, core::time_point now)
+void cache::store(const question& q, boost::span<const unsigned char> reply, core::time_point now,
+                  const query_flags& flags)
 {
     if (options_.max_entries == 0) {
         return;
     }
-    const auto key = key_of(q);
+    const auto key = key_of(q, flags);
     const auto view = message_view::parse(reply);
     if (!key.has_value() || view.has_error()) {
         return;

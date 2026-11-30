@@ -61,7 +61,7 @@ void query::start(time_point now)
     }
     started_ = true;
     if (settings_.cache != nullptr) {
-        if (auto cached = settings_.cache->find(question_, now)) {
+        if (auto cached = settings_.cache->find(question_, now, cache_flags(false))) {
             result_.from_cache = true;
             finish_message(std::move(*cached));
             return;
@@ -100,6 +100,17 @@ void query::start(time_point now)
         }
     }
     begin_attempt(now);
+}
+
+// The flags a reply answers: DO only reaches the server inside OPT, so a
+// reply to the query without OPT is not a DNSSEC answer.
+query_flags query::cache_flags(bool without_opt) const noexcept
+{
+    query_flags f;
+    f.recursion_desired = settings_.recursion_desired;
+    f.checking_disabled = settings_.checking_disabled;
+    f.dnssec_ok = settings_.dnssec_ok && edns0_ && !without_opt;
+    return f;
 }
 
 std::size_t query::current_server() const noexcept
@@ -317,7 +328,7 @@ void query::finish_answer(time_point now, std::size_t server,
                           boost::span<const unsigned char> data, bool tcp)
 {
     if (settings_.cache != nullptr) {
-        settings_.cache->store(question_, data, now);
+        settings_.cache->store(question_, data, now, cache_flags(state_[server].plain));
     }
     result_.server = server;
     result_.tcp = tcp;

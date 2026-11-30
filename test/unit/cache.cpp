@@ -131,6 +131,59 @@ void test_negative()
     BOOST_TEST_EQ(c.size(), 0u);
 }
 
+// The query flags are part of the key: a reply fetched with checking
+// disabled does not answer a query that wants checking.
+void test_flags()
+{
+    dns::cache c;
+    const auto r = reply_for(www(), dns::rcode::noerror, [](dns::encoder& e) {
+        e.answer("www.example.com", 300, v4("192.0.2.1"));
+    });
+    dns::query_flags unchecked;
+    unchecked.checking_disabled = true;
+    c.store(www(), bytes(r), t0, unchecked);
+    BOOST_TEST(!c.find(www(), t0).has_value());
+    BOOST_TEST(c.find(www(), t0, unchecked).has_value());
+    dns::query_flags dnssec;
+    dnssec.dnssec_ok = true;
+    BOOST_TEST(!c.find(www(), t0, dnssec).has_value());
+
+    // Through core::query: a CD query's answer is not reused by a plain one.
+    dns::cache shared;
+    dns::config cfg = servers(1);
+    core::query_settings cd;
+    cd.cache = &shared;
+    cd.checking_disabled = true;
+    core::query first(cfg, www(), 1, cd);
+    driver<core::query> d1(first);
+    first.start(t0);
+    d1.drain();
+    auto s = d1.take();
+    first.on_datagram(t0, s[0].channel, bytes(reply(s[0], dns::rcode::noerror, [](dns::encoder& e) {
+                          e.answer("www.example.com", 60, v4("192.0.2.1"));
+                      })));
+    d1.drain();
+    core::query_settings plain;
+    plain.cache = &shared;
+    core::query second(cfg, www(), 2, plain);
+    driver<core::query> d2(second);
+    second.start(t0);
+    d2.drain();
+    BOOST_TEST(!second.done());
+    BOOST_TEST_EQ(d2.opened.size(), 1u);
+}
+
+// RFC 2181 section 8: a TTL of 2^31 or more counts as zero.
+void test_huge_ttl()
+{
+    dns::cache c;
+    c.store(www(), bytes(reply_for(www(), dns::rcode::noerror, [](dns::encoder& e) {
+                e.answer("www.example.com", 0x80000000u, v4("192.0.2.1"));
+            })),
+            t0);
+    BOOST_TEST_EQ(c.size(), 0u);
+}
+
 void test_limits()
 {
     dns::cache_options o;
@@ -211,6 +264,8 @@ int main()
 {
     test_positive();
     test_negative();
+    test_flags();
+    test_huge_ttl();
     test_limits();
     test_query_uses_cache();
     return boost::report_errors();
