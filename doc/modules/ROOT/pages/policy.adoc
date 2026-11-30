@@ -64,7 +64,7 @@ then server failure, then the rest.
 | NXDOMAIN | done: `error::name_not_found`, the reply is kept
 | SERVFAIL, REFUSED, NOTIMP, FORMERR, any other code | next server at once
 | FORMERR, NOTIMP or BADVERS to a query with OPT | the same server again without OPT, at once, not counted as an attempt; remembered for that server
-| truncated (TC) | the same server again over TCP, with a fresh attempt's time
+| truncated (TC), or larger than the receive buffer | the same server again over TCP, with a fresh attempt's time
 | TCP connect, read or parse failure, or TCP timeout | next server
 | socket error (such as ICMP port unreachable) | next server at once
 | timeout | next server

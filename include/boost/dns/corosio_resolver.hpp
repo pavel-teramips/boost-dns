@@ -159,6 +159,7 @@ private:
         core::channel_id channel = 0;
         std::vector<unsigned char> bytes;
         std::error_code ec;
+        bool cut = false; // a datagram that filled the receive buffer
     };
 
     struct channel {
@@ -193,7 +194,9 @@ private:
                 c->id = a->channel;
                 c->is_tcp = a->type == core::action_type::open_tcp;
                 c->server = to_corosio(a->server);
-                c->buffer.resize(c->is_tcp ? 4096 : udp_buffer_size_);
+                // UDP: one byte past the largest reply asked for, so that a
+                // datagram that fills the buffer is known to be possibly cut.
+                c->buffer.resize(c->is_tcp ? 4096 : udp_buffer_size_ + 1);
                 channel& ref = *c;
                 channels_[a->channel] = std::move(c);
                 spawn(connect_and_read(ref));
@@ -233,7 +236,7 @@ private:
         for (const event& e : batch) {
             switch (e.kind) {
             case event_kind::datagram:
-                core_.on_datagram(now(), e.channel, e.bytes);
+                core_.on_datagram(now(), e.channel, e.bytes, e.cut);
                 break;
             case event_kind::stream:
                 core_.on_stream_data(now(), e.channel, e.bytes);
@@ -327,13 +330,20 @@ private:
             if (!c.open) {
                 break;
             }
-            if (ec) {
+            // Windows reports a datagram larger than the buffer; elsewhere it
+            // arrives cut to the buffer's size.
+            const bool too_large = !c.is_tcp && ec == std::errc::message_size;
+            if (ec && !too_large) {
                 push_error(c, ec); // the end of a TCP stream included
                 break;
+            }
+            if (too_large) {
+                n = c.buffer.size();
             }
             event e;
             e.kind = c.is_tcp ? event_kind::stream : event_kind::datagram;
             e.channel = c.id;
+            e.cut = !c.is_tcp && n == c.buffer.size();
             e.bytes.assign(c.buffer.begin(), c.buffer.begin() + static_cast<std::ptrdiff_t>(n));
             push(std::move(e));
         }

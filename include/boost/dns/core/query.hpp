@@ -123,9 +123,14 @@ public:
     /// Sends the question to the first nameserver.
     BOOST_DNS_DECL void start(time_point now);
 
-    /// A datagram arrived on a UDP channel.
+    /** A datagram arrived on a UDP channel. `cut` says the receive buffer
+        may have cut it short: the driver sizes its buffer one byte past the
+        advertised payload, and a datagram that fills it, or that the
+        platform reports as too large, is passed with `cut`. A reply cut
+        short is treated as truncated: the server is asked again over TCP.
+    */
     BOOST_DNS_DECL void on_datagram(time_point now, channel_id channel,
-                                    boost::span<const unsigned char> data);
+                                    boost::span<const unsigned char> data, bool cut = false);
 
     /// Bytes arrived on a TCP channel; any split of the stream is accepted.
     BOOST_DNS_DECL void on_stream_data(time_point now, channel_id channel,
@@ -194,7 +199,7 @@ private:
     void record_failure(rcode code) noexcept;
     void tcp_failed(time_point now, std::size_t server);
     void handle_reply(time_point now, std::size_t server, boost::span<const unsigned char> data,
-                      bool tcp);
+                      bool tcp, bool cut = false);
     void finish_answer(time_point now, std::size_t server, boost::span<const unsigned char> data,
                        bool tcp);
     void finish_message(std::vector<unsigned char> message);

@@ -49,6 +49,11 @@ if (!l.error())
   else and reports ICMP port unreachable as an error. A TCP channel is a
   connection; a `send` may arrive before it is established, and the driver
   writes it once connected.
+* *Size a UDP receive buffer one byte past the reply size asked for*
+  (`config::udp_payload`, at least 512). A datagram that fills it, or that the
+  platform reports as too large (`WSAEMSGSIZE`), may have been cut short:
+  deliver it with `on_datagram(now, channel, bytes, true)`, and the core
+  treats a matching reply as truncated and asks over TCP.
 * *Deliver everything with the channel it came on.* Every datagram, every
   piece of the TCP stream (any split), and every error, including the end of
   a TCP stream. An event for a channel the core has closed is ignored, so a

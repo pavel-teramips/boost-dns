@@ -438,13 +438,14 @@ lookup::slot* lookup::slot_for(channel_id channel) noexcept
     return nullptr;
 }
 
-void lookup::on_datagram(time_point now, channel_id channel, boost::span<const unsigned char> data)
+void lookup::on_datagram(time_point now, channel_id channel, boost::span<const unsigned char> data,
+                         bool cut)
 {
     if (done_) {
         return;
     }
     if (slot* s = slot_for(channel)) {
-        s->q->on_datagram(now, channel, data);
+        s->q->on_datagram(now, channel, data, cut);
         pump(now);
     }
 }

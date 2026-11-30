@@ -193,8 +193,9 @@ void run(Core& c, reader& r)
         switch (r.byte() % 8) {
         case 0: {
             const core::channel_id id = h.pick(r, false);
+            const bool cut = (r.byte() & 1) != 0;
             const std::vector<unsigned char> data = r.take(r.byte() * 4u);
-            c.on_datagram(now, id, data);
+            c.on_datagram(now, id, data, cut);
             break;
         }
         case 1:
@@ -210,7 +211,7 @@ void run(Core& c, reader& r)
                 framed.insert(framed.end(), data.begin(), data.end());
                 c.on_stream_data(now, s.channel, framed);
             } else {
-                c.on_datagram(now, s.channel, data);
+                c.on_datagram(now, s.channel, data, (r.byte() & 1) != 0);
             }
             break;
         }

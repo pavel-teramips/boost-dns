@@ -295,6 +295,32 @@ void test_truncation()
     BOOST_TEST_EQ(q.result().server, 0u);
 }
 
+// A datagram the receiver cut short is truncated: the same server over TCP.
+// One that is not this query's reply is still ignored.
+void test_cut_datagram()
+{
+    dns::config c = servers(2);
+    core::query q(c, www_a(), 0x0202);
+    driver<core::query> d(q);
+    q.start(t0);
+    d.drain();
+    auto udp = d.take();
+    auto full = reply(udp[0], dns::rcode::noerror, one_address);
+    sent_message other = udp[0];
+    other.message[0] ^= 0xFF;
+    q.on_datagram(t0, udp[0].channel, bytes(reply(other, dns::rcode::noerror, one_address)), true);
+    d.drain();
+    BOOST_TEST(d.take().empty());
+
+    full.resize(full.size() - 3);
+    q.on_datagram(t0, udp[0].channel, bytes(full), true);
+    d.drain();
+    auto tcp = d.take();
+    BOOST_TEST_EQ(tcp.size(), 1u);
+    BOOST_TEST(tcp[0].tcp);
+    BOOST_TEST(tcp[0].server == server(1));
+}
+
 // A failed or silent TCP retry moves to the next server.
 void test_truncation_failures()
 {
@@ -645,6 +671,7 @@ int main()
     test_final_answers();
     test_truncation();
     test_truncation_failures();
+    test_cut_datagram();
     test_edns_fallback();
     test_ignored();
     test_late_replies();

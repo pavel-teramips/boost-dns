@@ -175,7 +175,9 @@ private:
     {
         auto c = std::make_unique<channel>();
         c->server = a.server;
-        c->buffer.resize(udp_buffer_size_);
+        // One byte past the largest reply asked for: a datagram that fills
+        // the buffer may have been cut short.
+        c->buffer.resize(udp_buffer_size_ + 1);
         c->udp.emplace(strand_);
         const boost::asio::ip::udp::endpoint peer(a.server.address, a.server.port);
         boost::system::error_code ec;
@@ -260,12 +262,19 @@ private:
                 if (ch == nullptr) {
                     return;
                 }
-                if (ec) {
+                // Windows reports a datagram larger than the buffer; elsewhere
+                // it arrives cut to the buffer's size.
+                const bool too_large = ec == boost::asio::error::message_size;
+                if (ec && !too_large) {
                     self->fail(id, ec);
                     return;
                 }
+                if (too_large) {
+                    n = ch->buffer.size();
+                }
                 self->core_.on_datagram(now(), id,
-                                        boost::span<const unsigned char>(ch->buffer.data(), n));
+                                        boost::span<const unsigned char>(ch->buffer.data(), n),
+                                        n == ch->buffer.size());
                 self->pump();
                 self->receive(id);
             });

@@ -360,6 +360,36 @@ void test_many_threads()
     BOOST_TEST(b.udp_queries > 0);
 }
 
+// A server that ignores the advertised size and sends a 2 KB datagram without
+// TC: the reply is cut by the receive buffer, and the resolver asks over TCP.
+void test_oversized_datagram()
+{
+    asio::io_context ioc;
+    fake_server server(ioc, [](const dns::message_view& query, bool) {
+        scripted_reply r;
+        const dns::question q = (*query.questions().begin()).to_question();
+        r.bytes = reply_to(query, dns::rcode::noerror, [&](dns::encoder& e) {
+            for (unsigned i = 0; i < 130; ++i) {
+                dns::a rec;
+                rec.address = asio::ip::address_v4(0xC0000200u + i);
+                e.answer(q.name, 60, rec);
+            }
+        });
+        return r;
+    });
+    dns::resolver r(ioc, config_for({server.endpoint()}));
+    bool called = false;
+    r.async_query("huge.example.com", dns::rr_type::a, [&](boost::system::error_code ec, dns::response res) {
+        called = true;
+        BOOST_TEST(!ec);
+        BOOST_TEST(res.tcp());
+        BOOST_TEST_EQ(res.message().answers().size(), 130u);
+        server.stop();
+    });
+    ioc.run();
+    BOOST_TEST(called);
+}
+
 // A moved-from resolver stays usable, as an Asio I/O object does.
 void test_move()
 {
@@ -432,5 +462,6 @@ int main()
     test_many_threads();
     test_cache();
     test_move();
+    test_oversized_datagram();
     return boost::report_errors();
 }

@@ -274,9 +274,9 @@ void query::tcp_failed(time_point now, std::size_t server)
 }
 
 void query::handle_reply(time_point now, std::size_t server, boost::span<const unsigned char> data,
-                         bool tcp)
+                         bool tcp, bool cut)
 {
-    const dns::detail::reply_check check = dns::detail::check_reply(data, id_, question_, tcp);
+    const dns::detail::reply_check check = dns::detail::check_reply(data, id_, question_, tcp, cut);
     switch (check.kind) {
     case dns::detail::reply_kind::ignore:
         return;
@@ -369,14 +369,15 @@ void query::finish(boost::system::error_code ec)
     push(action_type::done, 0);
 }
 
-void query::on_datagram(time_point now, channel_id channel, boost::span<const unsigned char> data)
+void query::on_datagram(time_point now, channel_id channel, boost::span<const unsigned char> data,
+                        bool cut)
 {
     if (done_ || channel == 0) {
         return;
     }
     for (std::size_t s = 0; s < state_.size(); ++s) {
         if (state_[s].udp == channel) {
-            handle_reply(now, s, data, false);
+            handle_reply(now, s, data, false, cut);
             return;
         }
     }

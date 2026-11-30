@@ -48,8 +48,10 @@ inline bool is_error_only_rcode(rcode r) noexcept
 
 // Matches a reply against the query it may answer (SPEC section 4, rule 5).
 // Over TCP (`stream`) the TC bit means nothing (RFC 7766) and is not reported.
+// A datagram the receiver `cut` short counts as truncated once its header and
+// question match.
 inline reply_check check_reply(boost::span<const unsigned char> data, std::uint16_t id,
-                               const question& q, bool stream)
+                               const question& q, bool stream, bool cut = false)
 {
     reply_check out;
     if (data.size() < header_size) {
@@ -83,7 +85,7 @@ inline reply_check check_reply(boost::span<const unsigned char> data, std::uint1
         return out;
     }
 
-    if (h.truncated && !stream) {
+    if ((h.truncated || cut) && !stream) {
         out.kind = reply_kind::truncated;
         out.code = h.response_code;
         return out;

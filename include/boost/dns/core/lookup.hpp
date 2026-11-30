@@ -86,7 +86,7 @@ public:
 
     /// See @ref query::on_datagram.
     BOOST_DNS_DECL void on_datagram(time_point now, channel_id channel,
-                                    boost::span<const unsigned char> data);
+                                    boost::span<const unsigned char> data, bool cut = false);
 
     /// See @ref query::on_stream_data.
     BOOST_DNS_DECL void on_stream_data(time_point now, channel_id channel,
