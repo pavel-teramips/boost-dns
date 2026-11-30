@@ -34,3 +34,4 @@ endfunction()
 
 boost_dns_fuzzer(decode)
 boost_dns_fuzzer(config)
+boost_dns_fuzzer(core)
