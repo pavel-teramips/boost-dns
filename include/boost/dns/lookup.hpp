@@ -105,7 +105,8 @@ struct search_candidate {
     only candidate. Otherwise a name with at least `ndots` dots comes first,
     then the name with each search suffix, then (when it was not first) the
     name itself, unless a search entry is the root (`.`), which already asked
-    it. A suffix that would make the name too long is left out.
+    it. A suffix that would make the name too long ends the list there, as
+    it does in glibc; the name itself is still asked last when it was not first.
 */
 BOOST_DNS_DECL std::vector<search_candidate> search_candidates(std::string_view host,
                                                                 const config& c,

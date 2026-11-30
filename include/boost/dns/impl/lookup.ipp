@@ -51,8 +51,10 @@ std::vector<search_candidate> search_candidates(std::string_view host, const con
         std::string name(host);
         name += '.';
         name += suffix;
+        // glibc's querydomain fails such a name with NO_RECOVERY, which
+        // ends the search list.
         if (validate_name(name)) {
-            continue;
+            break;
         }
         out.push_back({std::move(name), candidate_kind::search});
     }

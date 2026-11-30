@@ -12,6 +12,7 @@
 #include <boost/core/lightweight_test.hpp>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dns = boost::dns;
@@ -90,12 +91,15 @@ int main()
     BOOST_TEST_EQ(plan(dns::search_candidates("printer", dotted)),
                   "search:printer.corp.example search:printer.example.net last:printer");
 
-    // A suffix that would make the name too long is left out.
+    // A suffix that would make the name too long ends the list, as in glibc;
+    // the name itself is still asked last.
     dns::config long_suffix;
     long_suffix.search = {std::string(63, 'a') + "." + std::string(63, 'b') + "." +
                               std::string(63, 'c'),
                           "short.example"};
     const std::string host(63, 'h');
+    BOOST_TEST_EQ(plan(dns::search_candidates(host, long_suffix)), "last:" + host);
+    std::swap(long_suffix.search[0], long_suffix.search[1]);
     BOOST_TEST_EQ(plan(dns::search_candidates(host, long_suffix)),
                   "search:" + host + ".short.example last:" + host);
 

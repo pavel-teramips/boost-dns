@@ -29,7 +29,7 @@ Otherwise:
 
 A search entry that is the root (`.`) asks the name itself in its place, and
 the name is then not asked again at the end. A suffix that would make the
-name longer than 255 bytes is skipped.
+name longer than 255 bytes ends the list there, as in glibc.
 
 How one name's failure moves the search on:
 
