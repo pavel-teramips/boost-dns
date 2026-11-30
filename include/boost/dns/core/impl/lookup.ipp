@@ -82,11 +82,12 @@ inline std::string without_trailing_dot(std::string name)
 } // namespace detail_lookup
 
 lookup::lookup(const config& c, std::string host, const lookup_options& options, id_generator ids,
-               std::size_t first_server)
+               std::size_t first_server, dns::cache* cache)
     : host_(std::move(host))
     , options_(options)
     , ids_(std::move(ids))
     , first_server_(first_server)
+    , cache_(cache)
 {
     config_.nameservers = c.nameservers;
     config_.search = c.search;
@@ -220,6 +221,7 @@ void lookup::start_slot(time_point now, slot& s)
     query_settings settings;
     settings.first_server = first_server_;
     settings.channel_tag = ++tag_;
+    settings.cache = cache_;
     s.tag = tag_;
     s.asked = true;
     s.q.emplace(config_, std::move(q), ids_(), settings);

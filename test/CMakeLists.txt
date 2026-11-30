@@ -51,6 +51,7 @@ boost_dns_unit_test(resolv_conf)
 boost_dns_unit_test(lookup)
 boost_dns_unit_test(core_query)
 boost_dns_unit_test(core_lookup)
+boost_dns_unit_test(cache)
 boost_dns_unit_test(system)
 boost_dns_unit_test(resolver)
 

@@ -27,6 +27,9 @@
 
 namespace boost {
 namespace dns {
+
+class cache;
+
 namespace core {
 
 /// Settings of one @ref query that are not part of the resolver's @ref config.
@@ -50,6 +53,11 @@ struct query_settings {
         channels never collide.
     */
     std::uint32_t channel_tag = 0;
+
+    /** A cache consulted before asking and filled with what is answered;
+        none when null. It must outlive the query.
+    */
+    dns::cache* cache = nullptr;
 };
 
 /// How a @ref query ended.
@@ -75,6 +83,9 @@ struct query_result {
 
     /// Whether the reply came over TCP (after a truncated UDP reply).
     bool tcp = false;
+
+    /// Whether the reply came from the cache, with its TTLs aged; `server` is then 0.
+    bool from_cache = false;
 };
 
 /** One question asked of the configured nameservers: the policy of
@@ -182,7 +193,9 @@ private:
     void tcp_failed(time_point now, std::size_t server);
     void handle_reply(time_point now, std::size_t server, boost::span<const unsigned char> data,
                       bool tcp);
-    void finish_answer(std::size_t server, boost::span<const unsigned char> data, bool tcp);
+    void finish_answer(time_point now, std::size_t server, boost::span<const unsigned char> data,
+                       bool tcp);
+    void finish_message(std::vector<unsigned char> message);
     void finish(boost::system::error_code ec);
     boost::system::error_code exhausted_error() const noexcept;
     bool waiting_on(std::size_t server, bool tcp) const noexcept;

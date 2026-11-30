@@ -10,6 +10,7 @@
 
 // The resolver for Boost.Corosio: C++20, and only when Corosio is available.
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/config.hpp>
 #include <boost/dns/core/lookup.hpp>
 #include <boost/dns/core/query.hpp>
@@ -401,6 +402,9 @@ public:
     /// Replaces the configuration; operations in flight keep theirs.
     void set_config(config c) { config_ = std::move(c); }
 
+    /// Gives the resolver a cache (see @ref basic_resolver::set_cache); null for none.
+    void set_cache(std::shared_ptr<dns::cache> c) { cache_ = std::move(c); }
+
     /** The addresses of a host: a literal, the hosts file, then the
         nameservers with the search list, A and AAAA together. See
         @ref core::lookup for the errors.
@@ -408,7 +412,9 @@ public:
     boost::capy::task<boost::capy::results<lookup_result>>
     lookup(std::string host, lookup_options options = {})
     {
-        core::lookup l(config_, std::move(host), options, &detail::random_id, next_server());
+        std::shared_ptr<dns::cache> keep = cache_;
+        core::lookup l(config_, std::move(host), options, &detail::random_id, next_server(),
+                       keep.get());
         auto [ec, cancelled, op] = co_await drive(std::move(l));
         if (ec) {
             co_return {ec, lookup_result()};
@@ -425,12 +431,17 @@ public:
     {
         settings.first_server = next_server();
         settings.channel_tag = 0;
+        std::shared_ptr<dns::cache> keep = cache_;
+        settings.cache = keep.get();
         const std::vector<endpoint> servers = config_.nameservers;
         core::query qy(config_, std::move(q), detail::random_id(), settings);
         auto [ec, cancelled, op] = co_await drive(std::move(qy));
         const core::query_result& r = op->core().result();
         if (cancelled || r.message.empty()) {
             co_return {ec, response()};
+        }
+        if (r.from_cache) {
+            co_return {ec, response(r.message, endpoint(), false, {}, true)};
         }
         const endpoint server = servers.at(r.server);
         co_return {ec, response(r.message, server, r.tcp, op->round_trip(server, r.tcp))};
@@ -488,6 +499,7 @@ private:
 
     boost::corosio::io_context& ioc_;
     config config_;
+    std::shared_ptr<dns::cache> cache_;
     std::size_t rotation_ = 0;
 };
 

@@ -20,6 +20,7 @@
 #error "Do not compile Boost.DNS library source with BOOST_DNS_HEADER_ONLY defined"
 #endif
 
+#include <boost/dns/impl/cache.ipp>
 #include <boost/dns/impl/encoder.ipp>
 #include <boost/dns/impl/endpoint.ipp>
 #include <boost/dns/impl/error.ipp>

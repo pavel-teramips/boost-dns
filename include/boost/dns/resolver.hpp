@@ -8,6 +8,7 @@
 #ifndef BOOST_DNS_RESOLVER_HPP
 #define BOOST_DNS_RESOLVER_HPP
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/config.hpp>
 #include <boost/dns/core/lookup.hpp>
 #include <boost/dns/core/query.hpp>
@@ -105,6 +106,9 @@ private:
             if (r.message.empty()) {
                 return response();
             }
+            if (r.from_cache) {
+                return response(r.message, endpoint(), false, {}, true);
+            }
             const endpoint server = servers_.at(r.server);
             return response(r.message, server, r.tcp, this->round_trip(server, r.tcp));
         }
@@ -112,6 +116,7 @@ private:
 
 public:
     std::vector<endpoint> servers_;
+    std::shared_ptr<dns::cache> cache_; // kept alive for the core's pointer
 
 private:
     std::optional<Handler> handler_;
@@ -216,6 +221,7 @@ public:
             cancel();
             executor_ = std::move(other.executor_);
             config_ = std::move(other.config_);
+            cache_ = std::move(other.cache_);
             registry_ = std::move(other.registry_);
             rotation_ = other.rotation_;
         }
@@ -235,6 +241,15 @@ public:
 
     /// Replaces the configuration; operations already in flight keep theirs.
     void set_config(config c) { config_ = std::move(c); }
+
+    /** Gives the resolver a cache, consulted before asking and filled with
+        the answers; null for none (the default). Operations in flight keep
+        the one they started with. One cache may serve several resolvers.
+    */
+    void set_cache(std::shared_ptr<dns::cache> c) { cache_ = std::move(c); }
+
+    /// The resolver's cache; null for none.
+    const std::shared_ptr<dns::cache>& get_cache() const noexcept { return cache_; }
 
     /** Cancels every operation in flight. Each completes with
         `boost::asio::error::operation_aborted`, through its handler's
@@ -270,7 +285,8 @@ public:
         return boost::asio::async_initiate<CompletionToken,
                                            void(boost::system::error_code, lookup_result)>(
             [this](auto handler, std::string h, lookup_options o) {
-                core::lookup l(config_, std::move(h), o, &detail::random_id, next_server());
+                core::lookup l(config_, std::move(h), o, &detail::random_id, next_server(),
+                               cache_.get());
                 launch<core::lookup, lookup_result>(std::move(l), std::move(handler));
             },
             token, std::string(host), options);
@@ -290,8 +306,8 @@ public:
         search list, no hosts file), as `res_query` does.
 
         @param q The question, of any type and class.
-        @param settings Flags (RD, CD, DO); `first_server` and `channel_tag`
-        are the resolver's to set and are ignored.
+        @param settings Flags (RD, CD, DO); `first_server`, `channel_tag` and
+        `cache` are the resolver's to set and are ignored.
         @param token The completion token; the handler's signature is
         `void(boost::system::error_code, response)`. With
         `error::name_not_found` and `error::no_data` the response holds the
@@ -308,6 +324,7 @@ public:
             [this](auto handler, question qq, core::query_settings s) {
                 s.first_server = next_server();
                 s.channel_tag = 0;
+                s.cache = cache_.get();
                 core::query qy(config_, std::move(qq), detail::random_id(), s);
                 launch<core::query, response>(std::move(qy), std::move(handler));
             },
@@ -344,6 +361,7 @@ private:
         auto op = std::make_shared<op_type>(executor_, std::move(c), udp_buffer_size(),
                                             std::forward<Handler>(handler));
         op->servers_ = config_.nameservers;
+        op->cache_ = cache_;
         op->connect_slot();
         registry_->add(op);
         op->launch();
@@ -351,6 +369,7 @@ private:
 
     executor_type executor_;
     config config_;
+    std::shared_ptr<dns::cache> cache_;
     std::shared_ptr<detail::operation_registry> registry_;
     std::size_t rotation_ = 0;
 };

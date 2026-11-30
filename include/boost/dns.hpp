@@ -10,6 +10,7 @@
 
 // Convenience header including the whole public interface of Boost.DNS.
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/config.hpp>
 #include <boost/dns/encoder.hpp>
 #include <boost/dns/endpoint.hpp>

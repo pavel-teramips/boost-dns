@@ -33,10 +33,11 @@ public:
 
     /// Takes ownership of a reply that parses as a message.
     response(std::vector<unsigned char> message, endpoint server, bool tcp,
-             std::chrono::steady_clock::duration round_trip)
+             std::chrono::steady_clock::duration round_trip, bool from_cache = false)
         : message_(std::move(message))
         , server_(server)
         , tcp_(tcp)
+        , from_cache_(from_cache)
         , round_trip_(round_trip)
     {}
 
@@ -56,8 +57,11 @@ public:
     /// The reply's bytes.
     const std::vector<unsigned char>& data() const noexcept { return message_; }
 
-    /// The server that replied.
+    /// The server that replied; unspecified for a reply from the cache.
     const endpoint& server() const noexcept { return server_; }
+
+    /// Whether the reply came from the resolver's cache, its TTLs aged.
+    bool from_cache() const noexcept { return from_cache_; }
 
     /// Whether the reply came over TCP.
     bool tcp() const noexcept { return tcp_; }
@@ -69,6 +73,7 @@ private:
     std::vector<unsigned char> message_;
     endpoint server_;
     bool tcp_ = false;
+    bool from_cache_ = false;
     std::chrono::steady_clock::duration round_trip_{};
 };
 

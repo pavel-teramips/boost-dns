@@ -66,9 +66,12 @@ public:
         @param ids Called once per question sent.
         @param first_server Where each query starts in the server list; a
         resolver honouring `config::rotate` advances it per lookup.
+        @param cache Consulted and filled by every question asked; none when
+        null. It must outlive the lookup.
     */
     BOOST_DNS_DECL lookup(const config& c, std::string host, const lookup_options& options,
-                          id_generator ids, std::size_t first_server = 0);
+                          id_generator ids, std::size_t first_server = 0,
+                          dns::cache* cache = nullptr);
 
     lookup(lookup&&) = default;
     lookup& operator=(lookup&&) = default;
@@ -141,6 +144,7 @@ private:
     lookup_options options_;
     id_generator ids_;
     std::size_t first_server_ = 0;
+    dns::cache* cache_ = nullptr;
 
     std::vector<search_candidate> candidates_;
     std::size_t candidate_ = 0;

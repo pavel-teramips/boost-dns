@@ -8,6 +8,7 @@
 #ifndef BOOST_DNS_CORE_IMPL_QUERY_IPP
 #define BOOST_DNS_CORE_IMPL_QUERY_IPP
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/core/query.hpp>
 #include <boost/dns/detail/answer.hpp>
 #include <boost/dns/detail/wire.hpp>
@@ -59,6 +60,13 @@ void query::start(time_point now)
         return;
     }
     started_ = true;
+    if (settings_.cache != nullptr) {
+        if (auto cached = settings_.cache->find(question_, now)) {
+            result_.from_cache = true;
+            finish_message(std::move(*cached));
+            return;
+        }
+    }
     if (servers_.empty()) {
         finish(error::no_nameservers);
         return;
@@ -277,7 +285,7 @@ void query::handle_reply(time_point now, std::size_t server, boost::span<const u
         return;
 
     case dns::detail::reply_kind::final_answer:
-        finish_answer(server, data, tcp);
+        finish_answer(now, server, data, tcp);
         return;
 
     case dns::detail::reply_kind::failure:
@@ -305,13 +313,23 @@ void query::handle_reply(time_point now, std::size_t server, boost::span<const u
     }
 }
 
-void query::finish_answer(std::size_t server, boost::span<const unsigned char> data, bool tcp)
+void query::finish_answer(time_point now, std::size_t server,
+                          boost::span<const unsigned char> data, bool tcp)
 {
-    result_.message.assign(data.begin(), data.end());
+    if (settings_.cache != nullptr) {
+        settings_.cache->store(question_, data, now);
+    }
     result_.server = server;
     result_.tcp = tcp;
+    finish_message(std::vector<unsigned char>(data.begin(), data.end()));
+}
+
+// A final answer, from a server or the cache: NXDOMAIN, no data, or data.
+void query::finish_message(std::vector<unsigned char> message)
+{
+    result_.message = std::move(message);
     boost::system::error_code ec;
-    const auto view = message_view::parse(data);
+    const auto view = message_view::parse(result_.message);
     if (view->response_code() == rcode::nxdomain) {
         ec = error::name_not_found;
     } else if (!dns::detail::has_data(*view, question_,

@@ -9,6 +9,7 @@
 // truncation, cancellation in its three forms, completion tokens, and many
 // lookups on a multi-threaded io_context.
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/error.hpp>
 #include <boost/dns/rdata.hpp>
 #include <boost/dns/resolver.hpp>
@@ -359,6 +360,36 @@ void test_many_threads()
     BOOST_TEST(b.udp_queries > 0);
 }
 
+// A second lookup of the same host is answered from the cache.
+void test_cache()
+{
+    asio::io_context ioc;
+    fake_server server(ioc, standard_script);
+    dns::resolver r(ioc, config_for({server.endpoint()}));
+    r.set_cache(std::make_shared<dns::cache>());
+    int done = 0;
+    r.async_lookup("www.example.com", [&](boost::system::error_code ec, dns::lookup_result) {
+        BOOST_TEST(!ec);
+        const int asked = server.udp_queries;
+        r.async_lookup("www.example.com", [&, asked](boost::system::error_code ec2,
+                                                     dns::lookup_result res) {
+            BOOST_TEST(!ec2);
+            BOOST_TEST_EQ(res.addresses.size(), 2u);
+            BOOST_TEST_EQ(server.udp_queries.load(), asked);
+            ++done;
+            server.stop();
+        });
+        r.async_query("www.example.com", dns::rr_type::a, [&](boost::system::error_code ec3,
+                                                              dns::response res) {
+            BOOST_TEST(!ec3);
+            BOOST_TEST(res.from_cache());
+            ++done;
+        });
+    });
+    ioc.run();
+    BOOST_TEST_EQ(done, 2);
+}
+
 } // namespace
 
 int main()
@@ -372,5 +403,6 @@ int main()
     test_cancellation();
     test_future();
     test_many_threads();
+    test_cache();
     return boost::report_errors();
 }
