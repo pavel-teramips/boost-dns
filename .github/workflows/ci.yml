@@ -42,6 +42,11 @@ jobs:
             packages: clang-18
             cxx: clang++-18
             flags: -fsanitize=address,undefined -fno-sanitize-recover=all
+          - name: clang-18 TSan (ubuntu-24.04)
+            os: ubuntu-24.04
+            packages: clang-18
+            cxx: clang++-18
+            flags: -fsanitize=thread
           - name: clang-18 fuzz (ubuntu-24.04)
             os: ubuntu-24.04
             packages: clang-18
