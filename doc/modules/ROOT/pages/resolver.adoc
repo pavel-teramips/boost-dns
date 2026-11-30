@@ -82,6 +82,25 @@ blocking call in the library. `set_config` replaces the configuration for
 later operations; operations in flight keep theirs. With `config::rotate`,
 each operation starts at the next nameserver.
 
+== Caching
+
+A resolver caches nothing unless given a `cache`:
+
+[source,cpp]
+----
+r.set_cache(std::make_shared<boost::dns::cache>());
+----
+
+Every question a lookup or a query asks is then looked up in the cache
+first, and every answer is stored. A reply with data is kept for the
+smallest TTL among its answer records; a negative one (NXDOMAIN, or no data)
+for the smaller of its SOA record's TTL and the SOA's minimum field
+(RFC 2308), and not at all without an SOA. Failures are never kept. A reply
+served from the cache has its TTLs lowered by its age, and
+`response::from_cache()` says so. `cache_options` caps the lifetimes (a day,
+an hour) and the number of entries (1024, least recently used first). One
+cache may serve several resolvers, on several threads.
+
 == Threading
 
 Like every Asio I/O object, one resolver object is not to be used from two

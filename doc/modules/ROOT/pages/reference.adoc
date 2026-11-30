@@ -1,0 +1,162 @@
+= Reference
+
+Every public entity, by header, in namespace `boost::dns` unless noted. The
+headers carry the full contracts in their Doxygen comments; this page is the
+map.
+
+== `<boost/dns/resolver.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `template <class Executor = asio::any_io_executor> class basic_resolver` | The Asio I/O object
+| `using resolver = basic_resolver<>` |
+| `basic_resolver(const executor_type&)`, `basic_resolver(ExecutionContext&)` | with `system_config()`
+| `basic_resolver(const executor_type&, config)`, `basic_resolver(ExecutionContext&, config)` | with a given configuration
+| `~basic_resolver()` | cancels every operation in flight
+| `executor_type get_executor() const` |
+| `const config& get_config() const`, `void set_config(config)` | later operations use the new one
+| `void set_cache(std::shared_ptr<cache>)`, `get_cache()` | none by default
+| `void cancel()` | every operation in flight completes with `operation_aborted`
+| `async_lookup(std::string_view host, const lookup_options&, token)` | signature `void(error_code, lookup_result)`
+| `async_lookup(std::string_view host, token)` | default options
+| `async_query(const question&, const core::query_settings&, token)` | signature `void(error_code, response)`
+| `async_query(std::string_view name, rr_type, token)` | class IN
+|===
+
+== `<boost/dns/corosio_resolver.hpp>` (C++20, Boost.Corosio)
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `class corosio_resolver` | The Corosio resolver
+| `corosio_resolver(corosio::io_context&)`, `corosio_resolver(corosio::io_context&, config)` |
+| `get_config()`, `set_config(config)`, `set_cache(std::shared_ptr<cache>)` |
+| `capy::task<capy::results<lookup_result>> lookup(std::string host, lookup_options = {})` |
+| `capy::task<capy::results<response>> query(question, core::query_settings = {})` |
+| `capy::task<capy::results<response>> query(std::string name, rr_type)` |
+|===
+
+== `<boost/dns/lookup.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `enum class address_family { any, ipv4, ipv6 }` |
+| `struct lookup_options { address_family family; bool use_hosts; bool use_search; }` | defaults: `any`, `true`, `true`
+| `enum class answer_source { literal, hosts, dns }` |
+| `struct lookup_result { std::vector<ip::address> addresses; std::string canonical_name; answer_source source; }` | IPv6 first, then IPv4
+| `enum class candidate_kind { as_is_only, as_is_first, search, as_is_last }` |
+| `struct search_candidate { std::string name; candidate_kind kind; }` |
+| `std::vector<search_candidate> search_candidates(std::string_view host, const config&, bool use_search = true)` | the names a lookup asks, as `res_search`
+|===
+
+== `<boost/dns/response.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `class response` | a reply, owned
+| `bool empty() const` | no reply held
+| `message_view message() const` | the reply, parsed
+| `rcode response_code() const` | extended by OPT
+| `const std::vector<unsigned char>& data() const` | the bytes
+| `const endpoint& server() const`, `bool tcp() const` | who answered, how
+| `bool from_cache() const` | served by the resolver's cache
+| `steady_clock::duration round_trip() const` | from the last send to the reply
+|===
+
+== `<boost/dns/cache.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `struct cache_options { std::size_t max_entries; std::chrono::seconds max_ttl, max_negative_ttl; }` | 1024, a day, an hour
+| `class cache` | replies by question, by TTL; thread-safe
+| `std::optional<std::vector<unsigned char>> find(const question&, core::time_point now)` | TTLs aged
+| `void store(const question&, span<const unsigned char> reply, core::time_point now)` | if cacheable
+| `void clear()`, `std::size_t size() const` |
+|===
+
+== `<boost/dns/core/action.hpp>`, `<boost/dns/core/query.hpp>`, `<boost/dns/core/lookup.hpp>`
+
+Namespace `boost::dns::core`.
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `using clock_type = std::chrono::steady_clock`, `using time_point` |
+| `using channel_id = std::uint64_t` | never reused within an operation; never 0
+| `enum class action_type { open_udp, open_tcp, send, close, done }` |
+| `struct action { action_type type; channel_id channel; endpoint server; span<const unsigned char> data; }` |
+| `struct query_settings { bool recursion_desired, checking_disabled, dnssec_ok; std::size_t first_server; std::uint32_t channel_tag; dns::cache* cache; }` |
+| `struct query_result { error_code error; std::vector<unsigned char> message; std::size_t server; bool tcp, from_cache; }` |
+| `class query` | one question; see below
+| `class lookup` | a host's addresses; see below
+|===
+
+`query` and `lookup` share one interface:
+
+[cols="2,3"]
+|===
+| Member | Description
+
+| `query(const config&, question, std::uint16_t id, const query_settings& = {})` |
+| `lookup(const config&, std::string host, const lookup_options&, std::function<std::uint16_t()> ids, std::size_t first_server = 0, dns::cache* = nullptr)` |
+| `void start(time_point now)` |
+| `void on_datagram(time_point, channel_id, span<const unsigned char>)` | a UDP datagram
+| `void on_stream_data(time_point, channel_id, span<const unsigned char>)` | TCP bytes, any split
+| `void on_error(time_point, channel_id, const error_code&)` | socket error, failed connect, end of stream
+| `void on_timeout(time_point now)` | early calls are harmless
+| `void cancel()` | finishes with `operation_aborted`
+| `std::optional<action> next_action()` |
+| `std::optional<time_point> deadline() const` | empty once done
+| `bool done() const` |
+| `query::result()`, `query::question()`, `query::id()` |
+| `lookup::error()`, `lookup::result()` |
+|===
+
+== `<boost/dns/system.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `config system_config()` | the running system's; blocks briefly to read files
+| `config posix_config(const system_source&)` | `resolv.conf`, `hosts`, `LOCALDOMAIN`, `RES_OPTIONS`
+| `config windows_config(const system_source&)` | adapters, registry, `hosts`
+| `class system_source` | `read_file`, `environment`, `adapters`, `registry_string`: the seam for fixtures
+| `struct adapter_info { bool up; std::uint32_t ipv4_metric, ipv6_metric; std::vector<ip::address> dns_servers; std::string dns_suffix; }` |
+| `const system_source& native_source()` |
+|===
+
+== `<boost/dns/config.hpp>`, `<boost/dns/resolv_conf.hpp>`, `<boost/dns/hosts.hpp>`, `<boost/dns/endpoint.hpp>`
+
+[cols="2,3"]
+|===
+| Entity | Description
+
+| `struct config` | `nameservers`, `search`, `ndots`, `timeout`, `attempts`, `rotate`, `edns0`, `udp_payload`, `single_request`, `hosts`; see xref:configuration.adoc[Configuration]
+| `struct endpoint { ip::address address; std::uint16_t port; }`, `to_string(const endpoint&)` |
+| `config parse_resolv_conf(std::string_view text, const resolv_conf_environment& = {})` |
+| `void apply_resolver_options(config&, std::string_view options)` |
+| `struct resolv_conf_environment { std::optional<std::string> localdomain, res_options; }` |
+| `class hosts_table` | `add`, `find`, `find_canonical`, `find_name`, `entries`, `size`, `empty`, `clear`
+| `struct hosts_entry { ip::address address; std::vector<std::string> names; }` |
+| `hosts_table parse_hosts(std::string_view text)` |
+|===
+
+== `<boost/dns/message.hpp>`, `<boost/dns/encoder.hpp>`, `<boost/dns/rdata.hpp>`, `<boost/dns/name.hpp>`, `<boost/dns/types.hpp>`, `<boost/dns/error.hpp>`
+
+See xref:wire.adoc[Messages and records] and xref:errors.adoc[Error codes]:
+`header`, `question`, `message_view`, `record`, `encoder`, `encode_query`,
+`query_options`, the record types `a`, `aaaa`, `cname`, `ns`, `ptr`, `mx`,
+`txt`, `srv`, `soa`, `caa`, `opt`; `encode_name`, `decode_name`,
+`name_equal`, `canonical_name`; `rr_type`, `rr_class`, `rcode`, `opcode`;
+`error` and `get_error_category()`.

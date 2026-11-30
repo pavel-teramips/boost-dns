@@ -7,3 +7,4 @@
 * xref:core.adoc[The core: resolution without I/O]
 * xref:errors.adoc[Error codes]
 * xref:limitations.adoc[Scope and limitations]
+* xref:reference.adoc[Reference]
