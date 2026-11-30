@@ -15,6 +15,7 @@
 #include <boost/dns/system.hpp>
 
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -50,8 +51,13 @@ int open_connected(const boost::dns::endpoint& server)
         std::copy(bytes.begin(), bytes.end(), in6->sin6_addr.s6_addr);
         length = sizeof(sockaddr_in6);
     }
-    const int fd = ::socket(address.ss_family, SOCK_DGRAM | SOCK_NONBLOCK, 0);
-    if (fd >= 0 && ::connect(fd, reinterpret_cast<sockaddr*>(&address), length) != 0) {
+    const int fd = ::socket(address.ss_family, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        return -1;
+    }
+    // fcntl rather than SOCK_NONBLOCK, which macOS does not have.
+    ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), length) != 0) {
         ::close(fd);
         return -1;
     }
