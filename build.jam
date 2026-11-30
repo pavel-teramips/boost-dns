@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Pavel Radzivilovsky (pavel at teramips dot com)
+#
+# Distributed under the Boost Software License, Version 1.0. (See accompanying
+# file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+
+require-b2 5.2 ;
+
+constant boost_dependencies :
+    /boost/asio//boost_asio
+    /boost/assert//boost_assert
+    /boost/config//boost_config
+    /boost/core//boost_core
+    /boost/system//boost_system
+    ;
+
+project /boost/dns
+    : common-requirements
+        <include>include
+    ;
+
+explicit
+    [ alias boost_dns : : :
+        : <library>$(boost_dependencies)
+          <target-os>windows:<library>/boost/dns//iphlpapi
+          <target-os>windows:<library>/boost/dns//advapi32
+    ]
+    [ lib iphlpapi ]
+    [ lib advapi32 ]
+    [ alias all : boost_dns test example ]
+    ;
+
+call-if : boost-library dns
+    ;

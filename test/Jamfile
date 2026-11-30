@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Pavel Radzivilovsky (pavel at teramips dot com)
+#
+# Distributed under the Boost Software License, Version 1.0. (See accompanying
+# file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+
+import testing ;
+
+project
+    : requirements
+        <library>/boost/dns//boost_dns
+        <library>/boost/core//boost_core
+        <cxxstd>17
+        <threading>multi
+        <warnings>extra
+        <target-os>windows:<define>_WIN32_WINNT=0x0A00
+        <toolset>msvc:<define>_CRT_SECURE_NO_WARNINGS
+    ;
+
+run unit/error.cpp ;
+run unit/types.cpp ;
+run unit/name.cpp ;
+run unit/encoder.cpp ;
+run unit/message.cpp ;
+run unit/rdata.cpp ;
+run unit/hosts.cpp ;
+run unit/resolv_conf.cpp ;
+run unit/lookup.cpp ;
+run unit/core_query.cpp ;
+run unit/core_lookup.cpp ;
+run unit/cache.cpp ;
+run unit/system.cpp ;
+run unit/resolver.cpp ;
+run live/live.cpp : : : : live_test ;
+
+# The library compiled once, in the same program.
+run unit/separate_compilation.cpp ../src/src.cpp
+    : : : <define>BOOST_DNS_SEPARATE_COMPILATION
+    : separate_compilation ;

@@ -168,6 +168,51 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  superproject:
+    # As a library inside the Boost tree: b2 with build.jam and the Jamfiles,
+    # and CMake with the superproject's own test machinery.
+    name: Boost superproject, ${{ matrix.build }} (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [b2, cmake]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dns
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Fetch the Boost superproject and the library's dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 -b "boost-${BOOST_VERSION}" https://github.com/boostorg/boost.git boost-root
+          cd boost-root
+          git submodule update -q --init --depth 1 tools/build tools/boostdep tools/cmake libs/config
+          cp -r "${GITHUB_WORKSPACE}/dns" libs/dns
+          python3 tools/boostdep/depinst/depinst.py --git_args "--depth 1 -q" dns
+
+      - name: Test with b2
+        if: matrix.build == 'b2'
+        working-directory: boost-root
+        run: |
+          ./bootstrap.sh
+          ./b2 -d0 headers
+          ./b2 -j4 libs/dns/test libs/dns/example toolset=gcc
+
+      - name: Test with CMake
+        if: matrix.build == 'cmake'
+        working-directory: boost-root
+        run: |
+          cmake -S . -B build -G Ninja -DBOOST_INCLUDE_LIBRARIES=dns -DBUILD_TESTING=ON
+          cmake --build build --target tests
+          ctest --test-dir build -R boost_dns --output-on-failure
+
   windows:
     name: msvc-2022 (windows-2022)
     runs-on: windows-2022

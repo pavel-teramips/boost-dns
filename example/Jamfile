@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Pavel Radzivilovsky (pavel at teramips dot com)
+#
+# Distributed under the Boost Software License, Version 1.0. (See accompanying
+# file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+
+project
+    : requirements
+        <library>/boost/dns//boost_dns
+        <cxxstd>17
+        <threading>multi
+        <target-os>windows:<define>_WIN32_WINNT=0x0A00
+    ;
+
+exe lookup : lookup.cpp ;
+exe lookup_future : lookup_future.cpp ;
+exe query : query.cpp ;
+exe core_poll : core_poll.cpp : <target-os>windows:<build>no ;
+exe lookup_coroutine : lookup_coroutine.cpp : <cxxstd>20 ;
