@@ -16,7 +16,9 @@
 
 #include "core_harness.hpp"
 
+#include <algorithm>
 #include <set>
+#include <system_error>
 
 using namespace test;
 
@@ -438,6 +440,57 @@ void test_cancel_and_no_servers()
     }
 }
 
+// An ID source that throws ends the lookup with its error, never leaves it
+// unfinished without a deadline.
+void test_failing_ids()
+{
+    dns::config c = servers(1);
+    c.search = {"corp.example"};
+    int calls = 0;
+    core::lookup l(c, "printer", {}, [&calls]() -> std::uint16_t {
+        if (++calls > 2) {
+            throw std::system_error(std::make_error_code(std::errc::io_error));
+        }
+        return 1;
+    });
+    lookup_driver d(l);
+    l.start(t0);
+    d.drain();
+    for (const sent_message& m : d.take()) {
+        l.on_datagram(t0, m.channel, bytes(nxdomain(m)));
+    }
+    d.drain(); // the next candidate cannot draw an ID
+    BOOST_TEST(l.done());
+    BOOST_TEST(l.error() == std::errc::io_error);
+    BOOST_TEST_EQ(d.open_count(), 0u);
+}
+
+// The bytes of an earlier candidate's sends stay valid while the lookup lives.
+void test_send_bytes_outlive_candidate()
+{
+    dns::config c = servers(1);
+    c.search = {"corp.example"};
+    core::lookup l(c, "printer", {}, counter());
+    l.start(t0);
+    std::vector<core::action> sends;
+    std::vector<std::vector<unsigned char>> copies;
+    while (auto a = l.next_action()) {
+        if (a->type == core::action_type::send) {
+            sends.push_back(*a);
+            copies.emplace_back(a->data.begin(), a->data.end());
+        }
+    }
+    for (std::size_t i = 0; i < sends.size(); ++i) {
+        sent_message m;
+        m.message = copies[i];
+        l.on_datagram(t0, sends[i].channel, bytes(nxdomain(m)));
+    }
+    // The first candidate's queries are finished; their bytes are still intact.
+    for (std::size_t i = 0; i < sends.size(); ++i) {
+        BOOST_TEST(std::equal(sends[i].data.begin(), sends[i].data.end(), copies[i].begin()));
+    }
+}
+
 } // namespace
 
 int main()
@@ -456,5 +509,7 @@ int main()
     test_canonical_name();
     test_stale_channels();
     test_cancel_and_no_servers();
+    test_failing_ids();
+    test_send_bytes_outlive_candidate();
     return boost::report_errors();
 }

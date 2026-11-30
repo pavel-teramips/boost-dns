@@ -54,7 +54,10 @@ namespace core {
 */
 class lookup {
 public:
-    /// Supplies the message IDs of the queries; they should be random (RFC 5452).
+    /** Supplies the message IDs of the queries; they should be random
+        (RFC 5452). If it throws `std::system_error` or `std::bad_alloc`, the
+        lookup ends with that error rather than letting the exception out.
+    */
     using id_generator = std::function<std::uint16_t()>;
 
     /** Prepares the lookup; nothing is sent until @ref start.
@@ -130,7 +133,8 @@ private:
     void resolve_locally(const hosts_table& hosts);
     bool wants(const slot& s) const noexcept;
     void begin_candidate(time_point now);
-    void start_slot(time_point now, slot& s);
+    bool start_slot(time_point now, slot& s);
+    void abort(boost::system::error_code ec);
     void pump(time_point now);
     void drain(slot& s);
     void collect(slot& s);
@@ -156,6 +160,10 @@ private:
 
     std::array<slot, 2> slots_; // [0] AAAA, [1] A: the order of the result
     std::uint32_t tag_ = 0;
+
+    // The queries of earlier candidates, kept to the end: the bytes of
+    // their sends must stay valid while this object lives.
+    std::vector<query> retired_;
 
     std::deque<action> actions_;
     std::optional<lookup_result> local_; // answered without the network

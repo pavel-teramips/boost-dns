@@ -19,6 +19,8 @@
 #include <boost/asio/error.hpp>
 
 #include <algorithm>
+#include <new>
+#include <system_error>
 #include <utility>
 
 namespace boost {
@@ -192,6 +194,9 @@ void lookup::start(time_point now)
 void lookup::begin_candidate(time_point now)
 {
     for (slot& s : slots_) {
+        if (s.q.has_value()) {
+            retired_.push_back(std::move(*s.q));
+        }
         s.q.reset();
         s.asked = false;
         s.finished = false;
@@ -206,14 +211,25 @@ void lookup::begin_candidate(time_point now)
         return;
     }
     for (slot& s : slots_) {
-        if (wants(s)) {
-            start_slot(now, s);
+        if (wants(s) && !start_slot(now, s)) {
+            return;
         }
     }
 }
 
-void lookup::start_slot(time_point now, slot& s)
+// False when the lookup had to end because no ID could be drawn.
+bool lookup::start_slot(time_point now, slot& s)
 {
+    std::uint16_t id = 0;
+    try {
+        id = ids_();
+    } catch (const std::system_error& e) {
+        abort(boost::system::error_code(e.code()));
+        return false;
+    } catch (const std::bad_alloc&) {
+        abort(make_error_code(boost::system::errc::not_enough_memory));
+        return false;
+    }
     dns::question q;
     q.name = candidates_[candidate_].name;
     q.type = s.type;
@@ -224,8 +240,21 @@ void lookup::start_slot(time_point now, slot& s)
     settings.cache = cache_;
     s.tag = tag_;
     s.asked = true;
-    s.q.emplace(config_, std::move(q), ids_(), settings);
+    s.q.emplace(config_, std::move(q), id, settings);
     s.q->start(now);
+    return true;
+}
+
+// Ends the lookup with `ec`, closing whatever its queries have open.
+void lookup::abort(boost::system::error_code ec)
+{
+    for (slot& s : slots_) {
+        if (s.q.has_value() && !s.finished) {
+            s.q->cancel();
+            drain(s);
+        }
+    }
+    finish(ec);
 }
 
 void lookup::drain(slot& s)
@@ -462,13 +491,7 @@ void lookup::cancel()
         return;
     }
     started_ = true;
-    for (slot& s : slots_) {
-        if (s.q.has_value() && !s.finished) {
-            s.q->cancel();
-            drain(s);
-        }
-    }
-    finish(boost::asio::error::operation_aborted);
+    abort(boost::asio::error::operation_aborted);
 }
 
 std::optional<action> lookup::next_action()
