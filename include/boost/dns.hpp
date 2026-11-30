@@ -21,4 +21,7 @@
 #include <boost/dns/resolv_conf.hpp>
 #include <boost/dns/types.hpp>
 
+#include <boost/dns/core/action.hpp>
+#include <boost/dns/core/query.hpp>
+
 #endif // BOOST_DNS_HPP

@@ -48,6 +48,7 @@ boost_dns_unit_test(message)
 boost_dns_unit_test(rdata)
 boost_dns_unit_test(hosts)
 boost_dns_unit_test(resolv_conf)
+boost_dns_unit_test(core_query)
 
 # The library compiled once, for the separate-compilation test.
 add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")

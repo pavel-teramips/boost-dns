@@ -30,4 +30,6 @@
 #include <boost/dns/impl/resolv_conf.ipp>
 #include <boost/dns/impl/types.ipp>
 
+#include <boost/dns/core/impl/query.ipp>
+
 #endif // BOOST_DNS_SRC_HPP
