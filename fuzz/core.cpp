@@ -14,6 +14,7 @@
 // and a finished one has closed everything. At the end, time alone must
 // bring any core to an end.
 
+#include <boost/dns/cache.hpp>
 #include <boost/dns/core/lookup.hpp>
 #include <boost/dns/core/query.hpp>
 #include <boost/dns/detail/wire.hpp>
@@ -281,6 +282,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     reader r{data, size};
     const std::uint8_t mode = r.byte();
     dns::config c = make_config(r);
+    // Half the inputs run with a cache, then ask again from it: every reply
+    // the fuzzer makes the core accept is stored, aged and served back.
+    dns::cache cache;
+    const bool cached = (mode & 4) != 0;
 
     if (mode & 1) {
         dns::question q;
@@ -288,17 +293,26 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         q.type = (mode & 2) ? dns::rr_type::aaaa : dns::rr_type::a;
         core::query_settings settings;
         settings.first_server = mode >> 4;
+        settings.cache = cached ? &cache : nullptr;
         core::query query(c, q, static_cast<std::uint16_t>(mode * 257u), settings);
         run(query, r);
         if (!query.result().error) {
             FUZZ_CHECK(dns::message_view::parse(query.result().message).has_value());
+        }
+        if (cached) {
+            core::query again(c, q, 1, settings);
+            again.start(core::time_point{} + std::chrono::seconds(r.byte()));
+            if (again.result().from_cache) {
+                FUZZ_CHECK(again.done());
+                FUZZ_CHECK(dns::message_view::parse(again.result().message).has_value());
+            }
         }
     } else {
         dns::lookup_options o;
         o.family = static_cast<dns::address_family>((mode >> 1) % 3);
         std::uint16_t next = static_cast<std::uint16_t>(mode);
         core::lookup lookup(c, (mode & 8) ? "printer" : "www.example.com", o,
-                            [&next] { return next++; });
+                            [&next] { return next++; }, 0, cached ? &cache : nullptr);
         run(lookup, r);
         if (!lookup.error()) {
             FUZZ_CHECK(!lookup.result().addresses.empty());
