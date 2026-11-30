@@ -52,6 +52,12 @@ boost_dns_unit_test(lookup)
 boost_dns_unit_test(core_query)
 boost_dns_unit_test(core_lookup)
 boost_dns_unit_test(system)
+boost_dns_unit_test(resolver)
+
+# Against the machine's own nameservers; does nothing unless BOOST_DNS_LIVE_TEST=1.
+add_executable(boost_dns_live "${CMAKE_CURRENT_SOURCE_DIR}/live/live.cpp")
+target_link_libraries(boost_dns_live PRIVATE Boost::dns boost_dns_test_options)
+add_test(NAME boost_dns_live COMMAND boost_dns_live)
 
 # The library compiled once, for the separate-compilation test.
 add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")

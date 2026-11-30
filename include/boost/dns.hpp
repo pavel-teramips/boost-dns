@@ -20,6 +20,8 @@
 #include <boost/dns/name.hpp>
 #include <boost/dns/rdata.hpp>
 #include <boost/dns/resolv_conf.hpp>
+#include <boost/dns/resolver.hpp>
+#include <boost/dns/response.hpp>
 #include <boost/dns/system.hpp>
 #include <boost/dns/types.hpp>
 
