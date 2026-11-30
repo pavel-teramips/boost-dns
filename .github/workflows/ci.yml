@@ -106,6 +106,68 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  corosio:
+    # The Corosio resolver, against Boost.Corosio and Boost.Capy at pinned
+    # commits: neither is in a Boost release yet.
+    name: corosio, gcc-13 C++20 (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    env:
+      CAPY_COMMIT: 0e78c3bc6a590f28cec977d17df4c3b9d98831f4
+      COROSIO_COMMIT: bc952757610c8b80d82bf862af712f41ca6aca21
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-13
+
+      - name: Cache Boost headers
+        id: cache-boost
+        uses: actions/cache@v4
+        with:
+          path: boost-src
+          key: boost-${{ env.BOOST_VERSION }}-headers-v1
+
+      - name: Download Boost headers
+        if: steps.cache-boost.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${BOOST_VERSION}"
+          u="${v//./_}"
+          curl -sSL --retry 5 -o boost.tar.gz \
+            "https://archives.boost.io/release/${v}/source/boost_${u}.tar.gz"
+          mkdir -p boost-src
+          tar xzf boost.tar.gz -C boost-src --strip-components=1 "boost_${u}/boost"
+          rm boost.tar.gz
+
+      - name: Fetch Capy and Corosio
+        shell: bash
+        run: |
+          set -euo pipefail
+          for repo in capy corosio; do
+            commit_var="${repo^^}_COMMIT"
+            git init -q "deps/$repo"
+            git -C "deps/$repo" fetch -q --depth 1 "https://github.com/cppalliance/$repo.git" "${!commit_var}"
+            git -C "deps/$repo" checkout -q FETCH_HEAD
+          done
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_COMPILER=g++-13 \
+            -DBOOST_DNS_BOOST_INCLUDE_DIR="${GITHUB_WORKSPACE}/boost-src" \
+            -DBOOST_DNS_CAPY_SOURCE_DIR="${GITHUB_WORKSPACE}/deps/capy" \
+            -DBOOST_DNS_COROSIO_SOURCE_DIR="${GITHUB_WORKSPACE}/deps/corosio"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
   windows:
     name: msvc-2022 (windows-2022)
     runs-on: windows-2022

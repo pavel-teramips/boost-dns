@@ -59,6 +59,15 @@ add_executable(boost_dns_live "${CMAKE_CURRENT_SOURCE_DIR}/live/live.cpp")
 target_link_libraries(boost_dns_live PRIVATE Boost::dns boost_dns_test_options)
 add_test(NAME boost_dns_live COMMAND boost_dns_live)
 
+# The Corosio resolver, when Boost.Corosio is available (C++20).
+if(TARGET Boost::corosio)
+    add_executable(boost_dns_corosio_resolver
+        "${CMAKE_CURRENT_SOURCE_DIR}/corosio/corosio_resolver.cpp")
+    target_link_libraries(boost_dns_corosio_resolver PRIVATE Boost::dns Boost::corosio)
+    target_compile_features(boost_dns_corosio_resolver PRIVATE cxx_std_20)
+    add_test(NAME boost_dns_corosio_resolver COMMAND boost_dns_corosio_resolver)
+endif()
+
 # The library compiled once, for the separate-compilation test.
 add_library(boost_dns_compiled STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../src/src.cpp")
 target_link_libraries(boost_dns_compiled PUBLIC Boost::dns boost_dns_test_options)

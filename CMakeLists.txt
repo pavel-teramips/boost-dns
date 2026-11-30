@@ -66,6 +66,21 @@ else()
         set(BOOST_DNS_IS_ROOT OFF)
     endif()
 
+    # The Corosio resolver needs Boost.Corosio and Boost.Capy, which are not
+    # yet part of a Boost release: point these at their source trees to
+    # build its tests.
+    set(BOOST_DNS_CAPY_SOURCE_DIR "" CACHE PATH "Boost.Capy source tree, for the Corosio resolver")
+    set(BOOST_DNS_COROSIO_SOURCE_DIR "" CACHE PATH "Boost.Corosio source tree, for the Corosio resolver")
+    if(BOOST_DNS_CAPY_SOURCE_DIR AND BOOST_DNS_COROSIO_SOURCE_DIR)
+        set(BOOST_CAPY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        set(BOOST_CAPY_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(BOOST_COROSIO_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        set(BOOST_COROSIO_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(BOOST_COROSIO_BUILD_BENCH OFF CACHE BOOL "" FORCE)
+        add_subdirectory("${BOOST_DNS_CAPY_SOURCE_DIR}" deps/capy EXCLUDE_FROM_ALL)
+        add_subdirectory("${BOOST_DNS_COROSIO_SOURCE_DIR}" deps/corosio EXCLUDE_FROM_ALL)
+    endif()
+
     option(BOOST_DNS_BUILD_TESTS "Build the Boost.DNS tests" ${BOOST_DNS_IS_ROOT})
     option(BOOST_DNS_BUILD_FUZZERS "Build the Boost.DNS libFuzzer targets (clang only)" OFF)
     option(BOOST_DNS_BUILD_EXAMPLES "Build the Boost.DNS examples" ${BOOST_DNS_IS_ROOT})
