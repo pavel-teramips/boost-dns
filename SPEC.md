@@ -1,6 +1,6 @@
 # Boost.DNS — specification and brief
 
-Status: draft, 2026-10-23. Working name `dns`; namespace `boost::dns`; macro prefix `BOOST_DNS_`.
+Status: milestones M1 to M5 and M3b complete, 2026-11-30; M6, the review, is the owner's (section 9). Drafted 2026-10-23. Working name `dns`; namespace `boost::dns`; macro prefix `BOOST_DNS_`.
 Owner (named maintainer on the Boost mailing list): Pavel Radzivilovsky <pavel@teramips.com>.
 License: Boost Software License 1.0 (mandatory for Boost). Repository: https://github.com/pavel-teramips/boost-dns (standalone), Boost superproject layout from day one; renamed to `boostorg/dns` if accepted.
 
@@ -121,12 +121,12 @@ boost-dns/
 
 ## 7. Milestones (each ends green on CI with tests and docs for what it adds)
 
-- **M1 core codec + config parsers**: encode/decode, typed records with RDLENGTH checks, compression hardening, POSIX config and hosts parsers, fuzz target for the decoder.
-- **M2 `core::query` + `core::lookup`**: the whole section 4 policy as a sans-I/O machine with scripted tests; second fuzz target.
-- **M3 Asio resolver**: `async_query`, `async_lookup`, cancellation, fake-nameserver tests, examples (callback, coroutine, future), live test.
-- **M3b Corosio resolver**: the same operations on Boost.Corosio, built when it is available (C++20), with the fake-nameserver tests.
-- **M4 platform + build**: Windows config reader with fixtures, macOS job, `build.jam`, superproject build, sanitizer jobs.
-- **M5 cache, docs, polish**: TTL cache, Antora docs complete, README with a comparison table, announcement draft for the Boost developers list asking for informal feedback.
+- **M1 core codec + config parsers** (done): encode/decode, typed records with RDLENGTH checks, compression hardening, POSIX config and hosts parsers, fuzz target for the decoder.
+- **M2 `core::query` + `core::lookup`** (done): the whole section 4 policy as a sans-I/O machine with scripted tests; second fuzz target.
+- **M3 Asio resolver** (done): `async_query`, `async_lookup`, cancellation, fake-nameserver tests, examples (callback, coroutine, future), live test.
+- **M3b Corosio resolver** (done): the same operations on Boost.Corosio, built when it is available (C++20), with the fake-nameserver tests.
+- **M4 platform + build** (done): Windows config reader with fixtures, macOS job, `build.jam`, superproject build, sanitizer jobs.
+- **M5 cache, docs, polish** (done; the announcement draft is `doc/announcement-draft.md`): TTL cache, Antora docs complete, README with a comparison table, announcement draft for the Boost developers list asking for informal feedback.
 - **M6 review** (human-driven): address list feedback, find a review manager, formal review request, 10-day review, conditional-acceptance fixes.
 
 ## 8. Prior art to read (not copy)
