@@ -80,17 +80,22 @@ public:
 private:
     void on_done() override
     {
-        auto slot = boost::asio::get_associated_cancellation_slot(*handler_);
-        if (slot.is_connected()) {
-            slot.clear();
-        }
         Handler handler = std::move(*handler_);
         handler_.reset();
         boost::system::error_code ec;
         Result result = make_result(ec);
         handler_executor ex = work_.get_executor();
         work_.reset();
-        boost::asio::dispatch(ex, [handler = std::move(handler), ec, result = std::move(result)]() mutable {
+        // The slot is cleared on the handler's executor, where its signal is
+        // emitted, not on this operation's strand: clearing it here could race
+        // with an emit in progress on another thread. The handler left in the
+        // slot until then holds only a weak pointer to this operation.
+        auto slot = boost::asio::get_associated_cancellation_slot(handler);
+        boost::asio::dispatch(ex, [handler = std::move(handler), slot, ec,
+                                   result = std::move(result)]() mutable {
+            if (slot.is_connected()) {
+                slot.clear();
+            }
             std::move(handler)(ec, std::move(result));
         });
     }
