@@ -1,0 +1,73 @@
+= The Corosio resolver
+
+Boost.Corosio, conditionally accepted into Boost in 2026, is networking built
+on C++20 coroutines. Its own resolver, like Asio's, runs `getaddrinfo()` on a
+thread pool. `corosio_resolver` gives Corosio programs the same thread-free,
+cancellable resolver as Asio programs: the same core, the same
+xref:policy.adoc[resolution policy], driven by Corosio sockets and timers.
+
+[source,cpp]
+----
+#include <boost/dns/corosio_resolver.hpp>
+
+capy::task<> run(corosio::io_context& ioc)
+{
+    boost::dns::corosio_resolver r(ioc);              // the system's configuration
+    auto [ec, result] = co_await r.lookup("www.boost.org");
+    if (!ec)
+        for (auto& address : result.addresses)
+            std::cout << address << '\n';
+}
+----
+
+== Operations
+
+[cols="1,3"]
+|===
+| Operation | Yields
+
+| `lookup(host, options)` | `[ec, lookup_result]`: the addresses of a host, as with `resolver::async_lookup`
+| `query(name, type)`, `query(question, settings)` | `[ec, response]`: one question, as with `resolver::async_query`
+|===
+
+Both return `capy::task<capy::results<...>>`, Corosio's convention: the
+error is a `std::error_code`. Boost.DNS's errors arrive converted from
+`boost::system::error_code`; compare with
+`std::error_code(boost::system::error_code(boost::dns::error::name_not_found))`,
+or check the message.
+
+== Cancellation
+
+As everywhere in Corosio, through the awaiting coroutine's stop token. A
+stop request ends the operation at once, with every socket closed, and an
+error that compares equal to `capy::cond::canceled`. Corosio's `timeout`
+uses the same mechanism:
+
+[source,cpp]
+----
+auto [ec, result] = co_await corosio::timeout(r.lookup(host), std::chrono::seconds(2));
+if (ec == capy::cond::timeout)
+    ...
+----
+
+== Threading
+
+Each operation runs on a `capy::strand` of its own: the loop that feeds the
+core, and the coroutines that connect, read and write each socket. The
+`io_context` may run on several threads.
+
+== Building
+
+`corosio_resolver` needs C++20 and Boost.Corosio with Boost.Capy, which are
+not yet in a Boost release. Its header is never included by
+`<boost/dns.hpp>`. To build its tests and example, point CMake at the two
+source trees:
+
+[source,sh]
+----
+cmake -S . -B build -DBOOST_DNS_CAPY_SOURCE_DIR=/path/to/capy \
+                    -DBOOST_DNS_COROSIO_SOURCE_DIR=/path/to/corosio
+----
+
+CI builds them at pinned commits. Within the Boost superproject, once Corosio
+is part of it, the targets are found as `Boost::corosio`.
