@@ -81,9 +81,10 @@ boost::system::error_code parse_presentation_name(std::string_view name, F&& on_
                     !ascii_is_digit(static_cast<unsigned char>(name[i + 3]))) {
                     return error::invalid_name; // \D needs exactly three digits
                 }
-                const unsigned v = (d0 - '0') * 100u +
-                                   (static_cast<unsigned char>(name[i + 2]) - '0') * 10u +
-                                   (static_cast<unsigned char>(name[i + 3]) - '0');
+                const unsigned v =
+                    (static_cast<unsigned>(d0) - '0') * 100u +
+                    (static_cast<unsigned>(static_cast<unsigned char>(name[i + 2])) - '0') * 10u +
+                    (static_cast<unsigned>(static_cast<unsigned char>(name[i + 3])) - '0');
                 if (v > 255) {
                     return error::invalid_name;
                 }

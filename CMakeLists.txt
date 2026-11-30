@@ -43,7 +43,9 @@ else()
         "Directory containing boost/ headers; empty to use find_package(Boost)")
 
     if(BOOST_DNS_BOOST_INCLUDE_DIR)
-        target_include_directories(boost_dns INTERFACE "${BOOST_DNS_BOOST_INCLUDE_DIR}")
+        # SYSTEM, so that Boost's own headers are held to Boost's warning
+        # level and not to the strict one the tests build with.
+        target_include_directories(boost_dns SYSTEM INTERFACE "${BOOST_DNS_BOOST_INCLUDE_DIR}")
     else()
         find_package(Boost 1.81 REQUIRED CONFIG)
         target_link_libraries(boost_dns INTERFACE Boost::headers)

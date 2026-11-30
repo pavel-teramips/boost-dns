@@ -47,8 +47,8 @@ jobs:
             packages: clang-18
             cxx: clang++-18
             fuzz: "ON"
-          - name: apple-clang (macos-14)
-            os: macos-14
+          - name: apple-clang (macos-15)
+            os: macos-15
             cxx: clang++
     steps:
       - uses: actions/checkout@v4
