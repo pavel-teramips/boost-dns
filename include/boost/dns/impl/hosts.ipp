@@ -62,6 +62,19 @@ std::vector<boost::asio::ip::address> hosts_table::find(std::string_view name) c
     return out;
 }
 
+std::optional<std::string> hosts_table::find_canonical(std::string_view name) const
+{
+    auto canonical = canonical_name(name);
+    if (canonical.has_error()) {
+        return std::nullopt;
+    }
+    auto it = index_.find(*canonical);
+    if (it == index_.end() || it->second.empty()) {
+        return std::nullopt;
+    }
+    return entries_[it->second.front()].names.front();
+}
+
 std::optional<std::string> hosts_table::find_name(const boost::asio::ip::address& address) const
 {
     for (const hosts_entry& e : entries_) {

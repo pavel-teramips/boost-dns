@@ -47,6 +47,9 @@ public:
     /// The addresses of every line naming `name`, in file order, without duplicates.
     BOOST_DNS_DECL std::vector<boost::asio::ip::address> find(std::string_view name) const;
 
+    /// The canonical name (the first name) of the first line naming `name`, if any.
+    BOOST_DNS_DECL std::optional<std::string> find_canonical(std::string_view name) const;
+
     /// The canonical name of the first line with `address`, if any.
     BOOST_DNS_DECL std::optional<std::string>
     find_name(const boost::asio::ip::address& address) const;
