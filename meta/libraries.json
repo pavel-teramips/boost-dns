@@ -7,7 +7,7 @@
     "maintainers": [
         "Pavel Radzivilovsky <pavel -at- teramips.com>"
     ],
-    "description": "Asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.",
+    "description": "Asynchronous, cancellable, thread-free DNS stub resolver for Boost.Asio and Boost.Corosio.",
     "category": [
         "IO"
     ],

@@ -1,7 +1,8 @@
 = Boost.DNS
 :navtitle: Overview
 
-An asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.
+An asynchronous, cancellable, thread-free DNS stub resolver for Boost.Asio and
+Boost.Corosio.
 
 NOTE: Boost.DNS is under development and not yet part of Boost.
 

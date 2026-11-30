@@ -213,6 +213,23 @@ jobs:
           cmake --build build --target tests
           ctest --test-dir build -R boost_dns --output-on-failure
 
+  docs:
+    # The Antora site builds, and every cross-reference resolves.
+    name: docs (antora)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the site
+        working-directory: doc
+        run: npx --yes antora@3 --log-failure-level=warn local-playbook.yml
+
   windows:
     name: msvc-2022 (windows-2022)
     runs-on: windows-2022

@@ -17,10 +17,12 @@ the operating system's resolver, and it says so here so that users can choose.
   adapters and registry on Windows.
 * Nameserver failover, `rotate`, retransmit backoff, per-attempt timeouts,
   glibc-compatible search semantics.
-* Asio completion tokens, per-operation cancellation, executors.
+* Drivers for Asio (completion tokens, cancellation slots, executors) and for
+  Corosio (coroutines, stop tokens), and a sans-I/O core for any event loop.
 * An optional positive and negative TTL cache.
-* Forgery resistance: random identifiers, a fresh ephemeral port per query,
-  strict matching of identifier, question and source, a hardened parser.
+* Forgery resistance: random identifiers, a fresh ephemeral port per
+  question, sockets connected to their server, strict matching of identifier
+  and question, a hardened and fuzzed parser.
 
 == Out of scope
 

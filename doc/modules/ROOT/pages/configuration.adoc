@@ -96,6 +96,31 @@ std::optional<std::string> n = hosts.find_name(boost::asio::ip::make_address("::
 
 == Platform readers
 
-`system_config()`, which reads `resolv.conf`, the hosts file and the
-environment on POSIX and the adapter list and registry on Windows, is part of
-milestone M4. Until then, read the files yourself and call the parsers.
+`system_config()` returns the running system's configuration, and is what a
+resolver constructed without one uses:
+
+[cols="1,3"]
+|===
+| Platform | Source
+
+| POSIX | `posix_config()`: `/etc/resolv.conf` through `parse_resolv_conf`, with
+  the `LOCALDOMAIN` and `RES_OPTIONS` environment variables, and `/etc/hosts`
+| Windows | `windows_config()`: the DNS servers of every adapter that is up,
+  ordered by their route metric; the search list from Group Policy, else from
+  the TCP/IP parameters, else the primary and connection-specific suffixes;
+  `%SystemRoot%\System32\drivers\etc\hosts`
+|===
+
+It reads a few small files when called, which blocks briefly: the only
+blocking call in the library. Both readers take their input through a
+`system_source`, so a test, or a program with its own idea of the system,
+can supply it:
+
+[source,cpp]
+----
+struct my_source : boost::dns::system_source {
+    std::optional<std::string> read_file(const std::string& path) const override;
+    std::optional<std::string> environment(const std::string& name) const override;
+};
+boost::dns::config c = boost::dns::posix_config(my_source());
+----

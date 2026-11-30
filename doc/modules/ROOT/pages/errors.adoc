@@ -24,9 +24,18 @@ category returned by `boost::dns::get_error_category()` (named `boost.dns`).
 | `invalid_record` | the record's data does not fit its type
 |===
 
-Cancellation is not a Boost.DNS code: a cancelled operation completes with
-`boost::asio::error::operation_aborted`, like every Asio operation.
-
 The codes from `name_not_found` to `no_nameservers` are the outcomes of
-resolution and appear from milestone M2. `invalid_name`, `message_too_large`
-and `invalid_record` are reported by the codec.
+resolution; `invalid_name` and `name_too_long` also report a host or a name
+that cannot be asked. `message_too_large` and `invalid_record` are reported by
+the codec.
+
+When no nameserver could be reached at all, the error is the one a socket
+reported, such as `boost::asio::error::connection_refused` (an ICMP port
+unreachable from every server): it is in the system category, not this one.
+
+Cancellation is not a Boost.DNS code either: an operation of the Asio
+resolver completes with `boost::asio::error::operation_aborted`, like every
+Asio operation, and one of the Corosio resolver with an error equal to
+`boost::capy::cond::canceled`, as in Corosio. The Corosio resolver delivers
+`std::error_code`; a Boost.DNS code arrives converted, and compares equal to
+`std::error_code(boost::system::error_code(boost::dns::error::...))`.

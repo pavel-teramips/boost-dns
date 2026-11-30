@@ -1,6 +1,7 @@
 # Boost.DNS
 
-An asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.
+An asynchronous, cancellable, thread-free DNS stub resolver for Boost.Asio and
+Boost.Corosio.
 
 > **Status:** pre-review, under development. Not yet part of Boost. See
 > [SPEC.md](SPEC.md) for the full brief and milestone plan.
