@@ -29,6 +29,7 @@
 #include <boost/dns/impl/name.ipp>
 #include <boost/dns/impl/rdata.ipp>
 #include <boost/dns/impl/resolv_conf.ipp>
+#include <boost/dns/impl/system.ipp>
 #include <boost/dns/impl/types.ipp>
 
 #include <boost/dns/core/impl/lookup.ipp>

@@ -31,6 +31,9 @@ if(BOOST_SUPERPROJECT_VERSION)
         Boost::config
         Boost::core
         Boost::system)
+    if(WIN32)
+        target_link_libraries(boost_dns INTERFACE iphlpapi advapi32)
+    endif()
 
     if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/test/CMakeLists.txt")
         add_subdirectory(test)
@@ -54,7 +57,7 @@ else()
     find_package(Threads REQUIRED)
     target_link_libraries(boost_dns INTERFACE Threads::Threads)
     if(WIN32)
-        target_link_libraries(boost_dns INTERFACE ws2_32 mswsock)
+        target_link_libraries(boost_dns INTERFACE ws2_32 mswsock iphlpapi advapi32)
     endif()
 
     if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
