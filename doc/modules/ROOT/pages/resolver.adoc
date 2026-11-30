@@ -1,0 +1,100 @@
+= The resolver
+
+`basic_resolver<Executor>`, with the alias `resolver` on `any_io_executor`,
+is Boost.DNS's Asio I/O object. It looks names up with the
+xref:policy.adoc[resolution policy] of glibc's stub resolver, on sockets and a
+timer of its executor: no thread of its own, no blocking call, and every
+operation can be cancelled at any moment.
+
+[source,cpp]
+----
+boost::asio::io_context ioc;
+boost::dns::resolver r(ioc);                 // the system's configuration
+
+r.async_lookup("www.boost.org", [](boost::system::error_code ec, boost::dns::lookup_result res) {
+    if (!ec)
+        for (auto& address : res.addresses)
+            std::cout << address << '\n';
+});
+ioc.run();
+----
+
+== Two operations
+
+[cols="1,3"]
+|===
+| Operation | Use
+
+| `async_lookup(host, options, token)`
+| The addresses of a host, as `getaddrinfo` would give them: an address
+  literal, the hosts file, then the nameservers with the search list; A and
+  AAAA concurrently. Completes with `(error_code, lookup_result)`.
+
+| `async_query(name, type, token)`, `async_query(question, settings, token)`
+| One question, for the name exactly as given, as `res_query` asks it: no
+  search list, no hosts file, any type and class. Completes with
+  `(error_code, response)`; the response holds the whole reply, also with
+  `error::name_not_found` and `error::no_data`.
+|===
+
+`lookup_options` chooses the families (`any`, `ipv4`, `ipv6`) and whether
+the hosts file and the search list are used. A `response` gives the reply as
+a `message_view`, the server that sent it, whether it came over TCP, and the
+round-trip time.
+
+== Completion tokens
+
+Both operations take any Asio completion token: a callback, `use_future`,
+`use_awaitable` (C++20), `deferred`, `as_tuple`, `redirect_error`, and the
+rest. The handler is never invoked inside the initiating call, not even for an
+address literal; it is invoked through its associated executor.
+
+[source,cpp]
+----
+// C++20: race the lookup against a timeout; the loser is cancelled at once.
+auto result = co_await (resolver.async_lookup(host, asio::use_awaitable) ||
+                        timeout.async_wait(asio::use_awaitable));
+----
+
+== Cancellation
+
+All three forms complete the operation with `asio::error::operation_aborted`
+as soon as the executor runs, with no socket left half-written:
+
+* `resolver.cancel()` cancels every operation in flight;
+* a cancellation slot bound to the token (`bind_cancellation_slot`, and every
+  awaitable operator) cancels one operation, for terminal, partial and total
+  cancellation alike;
+* destroying the resolver cancels its operations, as for every Asio I/O
+  object.
+
+Compare `ip::tcp::resolver::async_resolve`, whose cancellation waits for
+`getaddrinfo()` to return on its hidden thread: around twenty seconds with a
+dead nameserver.
+
+== Configuration
+
+A resolver constructed without a `config` reads the system's with
+`system_config()`: `/etc/resolv.conf` and `/etc/hosts` on POSIX (with the
+`LOCALDOMAIN` and `RES_OPTIONS` environment variables), the network adapters
+and the registry on Windows. That read of a few small files is the only
+blocking call in the library. `set_config` replaces the configuration for
+later operations; operations in flight keep theirs. With `config::rotate`,
+each operation starts at the next nameserver.
+
+== Threading
+
+Like every Asio I/O object, one resolver object is not to be used from two
+threads at once. Each operation runs on a strand of its own, so the executor
+may be a multi-threaded `io_context`: no two handlers of one operation run
+concurrently, and operations do not share state.
+
+== Security
+
+Each question carries a message ID from the operating system's random
+generator and goes out on a fresh ephemeral port, and each socket is
+connected to its nameserver, so the kernel drops datagrams from anyone else
+(RFC 5452). A reply counts only with the right ID and question. The decoder
+is fuzzed, rejects compression pointers that do not point backwards, and
+never decodes a record of the wrong length to a value. DNSSEC is not
+validated: the AD bit is reported, not trusted.

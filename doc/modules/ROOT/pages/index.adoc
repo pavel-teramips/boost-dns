@@ -3,9 +3,7 @@
 
 An asynchronous, cancellable, thread-free DNS stub resolver built on Boost.Asio.
 
-NOTE: Boost.DNS is under development and not yet part of Boost. This
-documentation describes what exists today: the sans-I/O core of milestone M1.
-The resolver I/O object arrives in milestone M3.
+NOTE: Boost.DNS is under development and not yet part of Boost.
 
 == Why
 
@@ -35,21 +33,26 @@ The library has three layers.
 
 | `core` (sans-I/O)
 | The wire codec, typed records, the configuration model and file parsers,
-  and (from M2) the query state machine that encodes the whole resolution
-  policy. No sockets, no clock, no threads: everything is testable with byte
-  arrays and fuzzable.
+  and `core::query` and `core::lookup`, the state machines that encode the
+  whole resolution policy. No sockets, no clock reads, no threads: everything
+  is testable with byte arrays and fuzzable, and any event loop can drive it.
 
-| `asio`
-| `basic_resolver<Executor>` with `async_query` and `async_lookup`, built on
-  the state machine (M3).
+| drivers
+| `basic_resolver<Executor>` for Asio, with `async_lookup` and
+  `async_query`; a driver for Boost.Corosio.
 
 | `system`
 | Platform configuration readers: `resolv.conf` and `hosts` on POSIX,
-  adapters and the registry on Windows (M4).
+  adapters and the registry on Windows.
 |===
 
-== What is available now
+== Contents
 
+* xref:resolver.adoc[The resolver]: lookups and queries on Asio, completion
+  tokens, cancellation, threading.
+* xref:policy.adoc[Resolution policy]: which names are asked, of whom, for how
+  long, and what the answers mean.
+* xref:core.adoc[The core]: driving the state machines from any event loop.
 * xref:wire.adoc[Messages and records]: encoding queries and responses,
   decoding over a non-owning view, typed access to A, AAAA, CNAME, NS, PTR,
   MX, TXT, SRV, SOA, CAA and OPT with RDLENGTH validation, and the hardened
@@ -83,4 +86,10 @@ the non-template parts separately.
 | `<boost/dns/config.hpp>` | `config`, `endpoint`
 | `<boost/dns/resolv_conf.hpp>` | `parse_resolv_conf`
 | `<boost/dns/hosts.hpp>` | `hosts_table`, `parse_hosts`
+| `<boost/dns/system.hpp>` | `system_config`, the platform readers
+| `<boost/dns/lookup.hpp>` | `lookup_options`, `lookup_result`, `search_candidates`
+| `<boost/dns/response.hpp>` | `response`
+| `<boost/dns/resolver.hpp>` | `basic_resolver`, `resolver`
+| `<boost/dns/core/query.hpp>` | `core::query`
+| `<boost/dns/core/lookup.hpp>` | `core::lookup`
 |===

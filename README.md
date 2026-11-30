@@ -18,23 +18,30 @@ Asio completion tokens and per-operation cancellation.
 
 ## What is here today
 
-The sans-I/O core (milestones **M1** and **M2**):
-
-- wire codec: message encoding and decoding over a non-owning view, name
-  compression with a hardened decoder, EDNS0 OPT;
-- typed record decoding (A, AAAA, CNAME, NS, PTR, MX, TXT, SRV, SOA, CAA, OPT)
-  with RDLENGTH validation; unknown types exposed raw;
-- `resolv.conf` and `hosts` parsers matching glibc;
+- `resolver`, the Asio I/O object: `async_lookup` (the addresses of a host, as
+  `getaddrinfo` gives them) and `async_query` (any record type), with every
+  completion token, cancellation that is immediate, and no thread of its own;
 - `core::query` and `core::lookup`: the whole resolution policy (glibc's
   search list, server order and timeouts, TCP retry, EDNS fallback, A and
   AAAA together) as state machines that own no sockets, read no clock and
   start no threads, driven by any event loop;
-- the `boost::dns::error` category;
-- unit tests, scripted failure scenarios, and libFuzzer targets for the
-  decoder, the text parsers and the state machines.
+- the system's configuration: `resolv.conf` and `hosts` on POSIX, the network
+  adapters and the registry on Windows;
+- the wire codec: message encoding and decoding over a non-owning view, a
+  hardened name decoder, EDNS0, typed records (A, AAAA, CNAME, NS, PTR, MX,
+  TXT, SRV, SOA, CAA, OPT) that check their length;
+- unit tests, scripted failure scenarios, in-process nameservers, and
+  libFuzzer targets for the decoder, the text parsers and the state machines.
 
-Later milestones add the Asio and Corosio resolvers, platform configuration
-readers, a TTL cache and the complete documentation.
+```cpp
+boost::asio::io_context ioc;
+boost::dns::resolver r(ioc);
+r.async_lookup("www.boost.org", [](boost::system::error_code ec, boost::dns::lookup_result res) {
+    for (auto& address : res.addresses)
+        std::cout << address << '\n';
+});
+ioc.run();
+```
 
 ## Requirements
 
@@ -79,7 +86,7 @@ test/unit/                unit tests (boost/core/lightweight_test.hpp)
 fuzz/                     libFuzzer targets and seed corpora
 doc/                      Antora documentation
 .github/workflows/        CI: GCC, Clang, Apple Clang, MSVC; sanitizers; fuzz smoke
-example/                  examples (from M3)
+example/                  examples
 ```
 
 ## License

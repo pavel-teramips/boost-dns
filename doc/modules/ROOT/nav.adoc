@@ -1,4 +1,5 @@
 * xref:index.adoc[Overview]
+* xref:resolver.adoc[The resolver]
 * xref:wire.adoc[Messages and records]
 * xref:configuration.adoc[Configuration]
 * xref:policy.adoc[Resolution policy]
