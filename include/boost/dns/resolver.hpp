@@ -219,16 +219,33 @@ public:
         : basic_resolver(context.get_executor(), std::move(c))
     {}
 
-    basic_resolver(basic_resolver&&) noexcept = default;
-    basic_resolver& operator=(basic_resolver&& other) noexcept
+    /** Takes over `other`'s configuration, cache and operations in flight.
+        `other` stays usable, as an Asio I/O object does: same executor, an
+        empty configuration (so its lookups fail with `error::no_nameservers`
+        until `set_config`), no cache.
+    */
+    basic_resolver(basic_resolver&& other) noexcept(
+        std::is_nothrow_copy_constructible_v<executor_type>)
+        : executor_(other.executor_)
+        , config_(std::move(other.config_))
+        , cache_(std::move(other.cache_))
+        , registry_(std::move(other.registry_))
+        , rotation_(other.rotation_)
+    {
+        other.config_ = config();
+    }
+
+    /// Cancels this resolver's operations, then takes over `other`'s, as the move constructor.
+    basic_resolver& operator=(basic_resolver&& other)
     {
         if (this != &other) {
             cancel();
-            executor_ = std::move(other.executor_);
+            executor_ = other.executor_;
             config_ = std::move(other.config_);
             cache_ = std::move(other.cache_);
             registry_ = std::move(other.registry_);
             rotation_ = other.rotation_;
+            other.config_ = config();
         }
         return *this;
     }
@@ -368,6 +385,9 @@ private:
         op->servers_ = config_.nameservers;
         op->cache_ = cache_;
         op->connect_slot();
+        if (!registry_) {
+            registry_ = std::make_shared<detail::operation_registry>(); // moved from
+        }
         registry_->add(op);
         op->launch();
     }

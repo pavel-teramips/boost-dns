@@ -360,6 +360,33 @@ void test_many_threads()
     BOOST_TEST(b.udp_queries > 0);
 }
 
+// A moved-from resolver stays usable, as an Asio I/O object does.
+void test_move()
+{
+    asio::io_context ioc;
+    fake_server server(ioc, standard_script);
+    dns::resolver a(ioc, config_for({server.endpoint()}));
+    dns::resolver b(std::move(a));
+    int done = 0;
+    b.async_lookup("www.example.com", [&](boost::system::error_code ec, dns::lookup_result) {
+        BOOST_TEST(!ec);
+        ++done;
+    });
+    a.async_lookup("www.example.com", [&](boost::system::error_code ec, dns::lookup_result) {
+        BOOST_TEST(ec == dns::error::no_nameservers);
+        ++done;
+    });
+    a.set_config(config_for({server.endpoint()}));
+    a.async_lookup("192.0.2.1", [&](boost::system::error_code ec, dns::lookup_result) {
+        BOOST_TEST(!ec);
+        ++done;
+    });
+    asio::steady_timer t(ioc, 1s);
+    t.async_wait([&](boost::system::error_code) { server.stop(); });
+    ioc.run();
+    BOOST_TEST_EQ(done, 3);
+}
+
 // A second lookup of the same host is answered from the cache.
 void test_cache()
 {
@@ -404,5 +431,6 @@ int main()
     test_future();
     test_many_threads();
     test_cache();
+    test_move();
     return boost::report_errors();
 }
