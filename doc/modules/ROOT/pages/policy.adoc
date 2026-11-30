@@ -1,0 +1,107 @@
+= Resolution policy
+
+What a lookup asks, of whom, for how long, and what it makes of the answers.
+The policy is glibc's stub resolver (`res_search`, `res_query`, `res_send`)
+unless a row says otherwise, so a lookup behaves as `getaddrinfo` does on the
+same machine: same names asked, same servers, same waits, same errors. It is
+implemented once, in `core::query` and `core::lookup`, and every driver gets
+it unchanged.
+
+== Which names are asked
+
+`search_candidates(host, config)` lists them. A lookup first answers locally:
+
+. An address literal (`192.0.2.1`, `2001:db8::1`, `fe80::1%eth0`) is its own
+  answer.
+. A name the hosts file lists is answered from it, when the file has an
+  address of a requested family. The search list does not apply.
+
+Otherwise:
+
+[cols="2,3"]
+|===
+| Host | Names asked, in order
+
+| ends in a dot, or `use_search` is false | the name as written, alone
+| at least `ndots` dots | the name, then the name with each search suffix
+| fewer than `ndots` dots | the name with each search suffix, then the name
+|===
+
+A search entry that is the root (`.`) asks the name itself in its place, and
+the name is then not asked again at the end. A suffix that would make the
+name longer than 255 bytes is skipped.
+
+How one name's failure moves the search on:
+
+[cols="2,3"]
+|===
+| The name was | On failure
+
+| tried first (it has `ndots` dots) | any failure moves on to the search list
+| a search name | NXDOMAIN, no data and SERVFAIL move on to the next suffix; any other failure ends the list
+| tried last | the search ends
+|===
+
+When the name was not tried first, it is tried last whatever ended the list.
+The error of a lookup that found nothing is the error of the name tried first,
+when there was one; otherwise "no data" if any name got it; otherwise
+"server failure" if any did; otherwise the last name's.
+
+For each name, A and AAAA are asked concurrently (one after the other with
+`single_request`); the name succeeds when either has an address. When both
+fail, the more informative error is the name's: no data, then no such name,
+then server failure, then the rest.
+
+== Asking one question
+
+[cols="2,3"]
+|===
+| Event | What the query does
+
+| start | sends to the first server (`first_server`, advanced per lookup by a resolver with `rotate`)
+| NOERROR with data | done
+| NOERROR without data | done: `error::no_data`, the reply is kept
+| NXDOMAIN | done: `error::name_not_found`, the reply is kept
+| SERVFAIL, REFUSED, NOTIMP, FORMERR, any other code | next server at once
+| FORMERR, NOTIMP or BADVERS to a query with OPT | the same server again without OPT, at once, not counted as an attempt; remembered for that server
+| truncated (TC) | the same server again over TCP, with a fresh attempt's time
+| TCP connect, read or parse failure, or TCP timeout | next server
+| socket error (such as ICMP port unreachable) | next server at once
+| timeout | next server
+| all servers, `attempts` times | done, with the most informative failure: server failure, refused, not implemented, format error, TCP failure, timeout, then a socket error
+|===
+
+The time one attempt waits depends on the server's index _i_ among _n_
+servers, as in glibc: `timeout << i`, divided by _n_ when _i_ > 0, at least a
+second. glibc counts whole seconds; a `timeout` of whole seconds is truncated
+the same way, and a sub-second one keeps millisecond resolution. With the
+defaults (5 s, three servers, two attempts) the servers wait 5, 3 and 6
+seconds, 28 seconds in all.
+
+== Which replies count
+
+A reply counts when its ID, question name (in any case), type and class match
+the query, and it arrived on the socket connected to the server it was sent
+to. Anything else is dropped and the wait goes on. As in glibc, a bare
+12-byte SERVFAIL, NOTIMP or REFUSED without a question section is that
+server's error.
+
+Unlike glibc, a query keeps the socket of every server it has asked until it
+is answered. A slow server's NOERROR or NXDOMAIN still ends the query after
+the query has moved on to the next server; a late error is recorded without
+interrupting the server being waited on. On a lossy link the common failure
+is a slow server, not a dead one.
+
+Over UDP a datagram that does not parse is dropped, since anyone who guesses
+the ID can send one; over TCP the bytes come from the server, and a reply
+that does not parse fails it.
+
+== What an answer means
+
+The data for a question sits at the end of its CNAME chain in the answer
+section, followed for at most 16 hops. Records of another class, or for
+another owner, are ignored; the additional section is never a source of
+addresses. An address record whose data is not exactly 4 (A) or 16 (AAAA)
+bytes fails the lookup with `error::malformed_reply`; it is never decoded to
+a zero address. The addresses of a lookup are listed IPv6 first, then IPv4,
+each in the order of the answer, without duplicates.

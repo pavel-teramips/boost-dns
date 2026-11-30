@@ -18,18 +18,23 @@ Asio completion tokens and per-operation cancellation.
 
 ## What is here today
 
-Milestone **M1** — the sans-I/O core:
+The sans-I/O core (milestones **M1** and **M2**):
 
 - wire codec: message encoding and decoding over a non-owning view, name
   compression with a hardened decoder, EDNS0 OPT;
 - typed record decoding (A, AAAA, CNAME, NS, PTR, MX, TXT, SRV, SOA, CAA, OPT)
   with RDLENGTH validation; unknown types exposed raw;
 - `resolv.conf` and `hosts` parsers matching glibc;
+- `core::query` and `core::lookup`: the whole resolution policy (glibc's
+  search list, server order and timeouts, TCP retry, EDNS fallback, A and
+  AAAA together) as state machines that own no sockets, read no clock and
+  start no threads, driven by any event loop;
 - the `boost::dns::error` category;
-- unit tests and a libFuzzer target for the decoder.
+- unit tests, scripted failure scenarios, and libFuzzer targets for the
+  decoder, the text parsers and the state machines.
 
-Later milestones add the sans-I/O query state machine, the Asio `resolver`
-I/O object, platform configuration readers, a TTL cache and documentation.
+Later milestones add the Asio and Corosio resolvers, platform configuration
+readers, a TTL cache and the complete documentation.
 
 ## Requirements
 

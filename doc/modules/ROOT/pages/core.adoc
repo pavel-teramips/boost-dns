@@ -1,0 +1,78 @@
+= The core: resolution without I/O
+
+`core::query` and `core::lookup` are the whole xref:policy.adoc[resolution
+policy] as state machines that own no sockets, read no clock and start no
+threads. The Asio and Corosio resolvers are drivers for them; so is a test,
+which runs a 28-second failure scenario in microseconds with no network. A
+program with an event loop of its own (epoll, io_uring, a game loop) can
+drive them directly.
+
+== The loop
+
+A driver feeds the core events, each with the current time, and pulls
+actions until there are none:
+
+[source,cpp]
+----
+namespace core = boost::dns::core;
+
+std::uint16_t random_id();              // a CSPRNG, for RFC 5452
+
+core::lookup l(cfg, "example.com", {}, random_id);
+l.start(core::clock_type::now());
+for (;;) {
+    while (auto a = l.next_action()) {
+        switch (a->type) {
+        case core::action_type::open_udp:  /* socket(), connect(a->server) */ break;
+        case core::action_type::open_tcp:  /* socket(), connect(a->server) */ break;
+        case core::action_type::send:      /* send a->data on a->channel  */ break;
+        case core::action_type::close:     /* close a->channel            */ break;
+        case core::action_type::done:      break;
+        }
+    }
+    if (l.done())
+        break;
+    // Wait until a socket is readable or *l.deadline() passes, then one of:
+    //   l.on_datagram(now, channel, bytes);
+    //   l.on_stream_data(now, channel, bytes);
+    //   l.on_error(now, channel, ec);
+    //   l.on_timeout(now);
+}
+if (!l.error())
+    use(l.result().addresses);
+----
+
+== The rules a driver follows
+
+* *Open what is asked, under the channel ID given.* A UDP channel is a socket
+  connected to the server, so that the kernel drops datagrams from anyone
+  else and reports ICMP port unreachable as an error. A TCP channel is a
+  connection; a `send` may arrive before it is established, and the driver
+  writes it once connected.
+* *Deliver everything with the channel it came on.* Every datagram, every
+  piece of the TCP stream (any split), and every error, including the end of
+  a TCP stream. An event for a channel the core has closed is ignored, so a
+  completion queued before a close is harmless.
+* *One timer.* After each step, arm a timer for `deadline()`. When it fires,
+  call `on_timeout(now)`. Early, late or repeated calls do no harm: the core
+  compares `now` with its own deadlines.
+* *The bytes of a `send` stay valid* while the core object is alive, so an
+  asynchronous send may use them in place.
+* *Message IDs come from the driver*, which should draw them from a
+  cryptographically secure source (RFC 5452). The core sends each question
+  with one ID to every server and on every pass, so that any of the replies
+  matches.
+
+== Channel IDs
+
+A channel ID is never reused by one query or lookup. The high 32 bits name
+the query inside a lookup (`query_settings::channel_tag`); the low 32 bits
+count. A driver keeps a map from ID to socket.
+
+== Results
+
+`core::query` keeps the accepted reply whole (`query_result::message`), also
+for NXDOMAIN and for NOERROR without data, whose authority section carries
+the SOA a cache needs for negative caching. `core::lookup` reduces the
+replies to addresses, a canonical name and where they came from
+(`lookup_result`).
