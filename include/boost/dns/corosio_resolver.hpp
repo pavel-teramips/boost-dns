@@ -19,6 +19,7 @@
 #include <boost/dns/response.hpp>
 #include <boost/dns/system.hpp>
 
+#include <boost/assert.hpp>
 #include <boost/capy/buffers.hpp>
 #include <boost/capy/cond.hpp>
 #include <boost/capy/error.hpp>
@@ -38,6 +39,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <map>
 #include <memory>
 #include <optional>
@@ -82,37 +84,53 @@ public:
         , udp_buffer_size_(udp_buffer_size)
     {}
 
-    // Drives the core to its end; true when it ended by cancellation.
+    // Drives the core to its end; true when it ended by cancellation. Every
+    // channel coroutine has finished when it returns, also when it throws:
+    // they refer to this object.
     boost::capy::task<bool> run()
     {
-        core_.start(now());
         bool cancelled = false;
-        for (;;) {
-            wake_.clear();
+        std::exception_ptr failure;
+        try {
+            core_.start(now());
+            for (;;) {
+                wake_.clear();
+                perform_actions();
+                if (core_.done()) {
+                    break;
+                }
+                if (!events_.empty()) {
+                    deliver_events();
+                    continue;
+                }
+                const std::optional<core::time_point> deadline = core_.deadline();
+                BOOST_ASSERT(deadline.has_value()); // an unfinished core always has one
+                if (!deadline.has_value()) {
+                    core_.cancel();
+                    continue;
+                }
+                auto [ec] = co_await boost::corosio::timeout(wake_.wait(), *deadline);
+                if (ec == boost::capy::cond::timeout) {
+                    core_.on_timeout(now());
+                } else if (ec == boost::capy::cond::canceled) {
+                    cancelled = true;
+                    core_.cancel();
+                }
+            }
+            finished_at_ = now();
             perform_actions();
-            if (core_.done()) {
-                break;
-            }
-            if (!events_.empty()) {
-                deliver_events();
-                continue;
-            }
-            auto [ec] = co_await boost::corosio::timeout(wake_.wait(), *core_.deadline());
-            if (ec == boost::capy::cond::timeout) {
-                core_.on_timeout(now());
-            } else if (ec == boost::capy::cond::canceled) {
-                cancelled = true;
-                core_.cancel();
-            }
+        } catch (...) {
+            failure = std::current_exception();
         }
-        finished_at_ = now();
-        perform_actions();
         stop_.request_stop();
         for (auto& c : channels_) {
             close(*c.second);
         }
         // Waits with a stop token of its own: the caller's may be stopped.
         co_await boost::capy::run(std::stop_token())(wait_for_channels());
+        if (failure) {
+            std::rethrow_exception(failure);
+        }
         co_return cancelled;
     }
 
